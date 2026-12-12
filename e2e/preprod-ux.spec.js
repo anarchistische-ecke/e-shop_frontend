@@ -89,6 +89,8 @@ test('cart checkout creates an embedded payment session and /pay/:token can requ
 
 test('checkout uses a new attempt after the server detects a changed cart', async ({ page }) => {
   const api = await mockStorefrontApi(page);
+  const paymentUrl = 'https://payments.example.test/checkout';
+  await page.route(paymentUrl, (route) => route.fulfill({ body: 'Test payment page' }));
   let staleKey;
   await page.route('**/orders/checkout', async (route) => {
     if (staleKey) {
@@ -116,6 +118,8 @@ test('checkout uses a new attempt after the server detects a changed cart', asyn
   expect(staleKey).toBeTruthy();
   expect(api.stats.checkoutRequests).toBe(1);
   expect(api.stats.checkoutPayloads[0].idempotencyKey).not.toEqual(staleKey);
+  await page.getByRole('button', { name: 'Продолжить оплату через ТестКасса' }).click();
+  await expect(page).toHaveURL(paymentUrl);
 });
 
 test('account reorder adds order items back to cart and RMA creation records selected items', async ({ page }, testInfo) => {
