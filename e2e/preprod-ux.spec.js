@@ -87,6 +87,37 @@ test('cart checkout creates an embedded payment session and /pay/:token can requ
   });
 });
 
+test('checkout uses a new attempt after the server detects a changed cart', async ({ page }) => {
+  const api = await mockStorefrontApi(page);
+  let staleKey;
+  await page.route('**/orders/checkout', async (route) => {
+    if (staleKey) {
+      return route.fallback();
+    }
+    staleKey = route.request().postDataJSON().idempotencyKey;
+    return route.fulfill({
+      status: 409,
+      json: { code: 'CHECKOUT_CART_CHANGED', message: 'Проверьте состав корзины перед оплатой.' },
+    });
+  });
+
+  await page.goto('/product/prod-satin-sand/satin-sand');
+  await page.getByRole('button', { name: 'Добавить в корзину' }).click();
+  await page.getByRole('link', { name: 'Открыть корзину' }).click();
+  await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
+  await completeCheckoutForm(page);
+  const pay = page.locator('#checkout-form').getByRole('button', { name: 'Перейти к оплате', exact: true });
+
+  await pay.click();
+  await expect(page.getByText('Корзина изменилась', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await pay.click();
+  await expect(page).toHaveURL(/\/account\?order=order-e2e-1#orders$/);
+  expect(staleKey).toBeTruthy();
+  expect(api.stats.checkoutRequests).toBe(1);
+  expect(api.stats.checkoutPayloads[0].idempotencyKey).not.toEqual(staleKey);
+});
+
 test('account reorder adds order items back to cart and RMA creation records selected items', async ({ page }, testInfo) => {
   const returnableOrder = createCustomerOrder();
   testInfo.storefrontApi = await mockStorefrontApi(page, {

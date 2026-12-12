@@ -98,7 +98,7 @@ function splitHomeAddress(value = '') {
 
 export function useCheckoutState() {
   const navigate = useNavigate();
-  const { items: liveItems, cartId, pricing } = useContext(CartContext);
+  const { items: liveItems, cartId, pricing, refreshPricing } = useContext(CartContext);
   const { tokenParsed, isAuthenticated, hasRole } = useAuth();
   const { paymentConfig, isPaymentConfigLoaded } = usePaymentConfig();
   const managerRole = readEnv('REACT_APP_KEYCLOAK_MANAGER_ROLE', 'manager') || 'manager';
@@ -575,6 +575,22 @@ export function useCheckoutState() {
           message: 'Исправьте отмеченные поля и попробуйте снова.'
         }));
         setSafeRetryState(null);
+      } else if (isApiRequestError(err) && err.details?.code === 'CHECKOUT_CART_CHANGED') {
+        const updatedPricing = await refreshPricing();
+        if (updatedPricing) {
+          setAttempt(createInitialAttempt());
+        } else {
+          setSafeRetryState(createSafeRetryState('conflict', {
+            message: 'Не удалось обновить корзину. Попробуйте проверить её ещё раз.'
+          }));
+        }
+        setStatus(createNotification({
+          type: 'warning',
+          title: 'Корзина изменилась',
+          message: updatedPricing
+            ? 'Проверьте товары и сумму заказа, затем снова перейдите к оплате.'
+            : 'Обновите корзину перед оплатой.'
+        }));
       } else if (isApiRequestError(err) && err.status === 409) {
         setActiveStep(CHECKOUT_STEPS.length - 1);
         setSafeRetryState(createSafeRetryState('conflict', {
@@ -633,6 +649,7 @@ export function useCheckoutState() {
     payableTotal,
     paymentConfig.confirmationMode,
     phone,
+    refreshPricing,
     savePaymentMethod,
     validateStep
   ]);
