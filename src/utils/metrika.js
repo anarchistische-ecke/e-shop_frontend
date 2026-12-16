@@ -17,6 +17,7 @@ const PII_KEY_PATTERN =
   /(^|[_-])(email|e[_-]?mail|phone|tel|fio|first[_-]?name|last[_-]?name|full[_-]?name|customer[_-]?name|recipient[_-]?name|address|addr|passport|token|secret|password|card|pan|cvv|cvc|public[_-]?token|authorization)($|[_-])/i;
 const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_VALUE_PATTERN = /(?:\+?\d[\s().-]*){8,}/;
+const YANDEX_ID_PATTERN = /^\d{1,20}$/;
 const UTM_KEYS = [
   'utm_source',
   'utm_medium',
@@ -300,10 +301,8 @@ function resolveBrowserFamily() {
 }
 
 function normalizeAttribution(rawAttribution = {}) {
-  return sanitizeAnalyticsParams({
-    metrikaClientId: rawAttribution.metrikaClientId,
+  const attribution = sanitizeAnalyticsParams({
     metrikaUserId: rawAttribution.metrikaUserId,
-    yclid: rawAttribution.yclid,
     utm: rawAttribution.utm,
     referrer: rawAttribution.referrer,
     landingPage: rawAttribution.landingPage,
@@ -315,6 +314,13 @@ function normalizeAttribution(rawAttribution = {}) {
     browserFamily: rawAttribution.browserFamily,
     firstVisit: rawAttribution.firstVisit
   });
+  // Yandex assigns these numeric identifiers. Validate their format separately from free text.
+  for (const key of ['metrikaClientId', 'yclid']) {
+    if (typeof rawAttribution[key] === 'string' && YANDEX_ID_PATTERN.test(rawAttribution[key])) {
+      attribution[key] = rawAttribution[key];
+    }
+  }
+  return attribution;
 }
 
 function createPurchaseId() {

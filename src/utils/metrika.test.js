@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildEcommerceProduct,
+  getAttributionSnapshot,
   sanitizeAnalyticsParams,
   trackProductList
 } from './metrika';
@@ -10,6 +11,38 @@ describe('metrika analytics helpers', () => {
   afterEach(() => {
     delete window.dataLayer;
     delete window.__cozyhomeMetrikaWarningShown;
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('preserves numeric Yandex IDs across navigation while filtering contact data', () => {
+    const metrikaClientId = '1786560123456789012';
+    const yclid = '12345678901234567890';
+    window.localStorage.setItem('cozyhome.analytics.metrikaClientId', metrikaClientId);
+    window.history.replaceState(null, '', `/catalog?yclid=${yclid}&utm_campaign=bedding&utm_term=%2B79990000000`);
+
+    expect(getAttributionSnapshot()).toMatchObject({ metrikaClientId, yclid, utm: { utm_campaign: 'bedding' } });
+    expect(getAttributionSnapshot().utm).not.toHaveProperty('utm_term');
+
+    window.history.replaceState(null, '', '/checkout');
+    expect(getAttributionSnapshot()).toMatchObject({ metrikaClientId, yclid });
+    expect(sanitizeAnalyticsParams({ phone: metrikaClientId, search_query: yclid })).toEqual({});
+  });
+
+  it('drops malformed dedicated attribution values but keeps UTM campaign data', () => {
+    window.localStorage.setItem('cozyhome.analytics.metrikaClientId', '+7 (999) 000-00-00');
+    window.history.replaceState(null, '', '/catalog?yclid=buyer%40example.test&utm_campaign=bedding');
+
+    const snapshot = getAttributionSnapshot();
+
+    expect(snapshot).not.toHaveProperty('metrikaClientId');
+    expect(snapshot).not.toHaveProperty('yclid');
+    expect(snapshot.utm).toMatchObject({ utm_campaign: 'bedding' });
+
+    window.history.replaceState(null, '', '/catalog?yclid=123456789012345678901&utm_campaign=bedding');
+    expect(getAttributionSnapshot()).not.toHaveProperty('yclid');
+    expect(getAttributionSnapshot().utm).toMatchObject({ utm_campaign: 'bedding' });
   });
 
   it('drops contact and credential-like values but keeps marketing dimensions', () => {
