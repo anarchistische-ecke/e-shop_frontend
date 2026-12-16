@@ -167,7 +167,7 @@ const PRIVATE_ROUTE_IDS = new Set([
   'manager-payment-link',
   'cms-preview'
 ]);
-const IMMEDIATELY_FRESH_ROUTE_IDS = new Set(['promo', 'editorial-page']);
+const IMMEDIATELY_FRESH_ROUTE_IDS = new Set(['promo', 'editorial-page', 'about']);
 const CMS_PREVIEW_COOKIE = 'cms_preview_token';
 const CMS_PREVIEW_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
 const CMS_PREVIEW_MEDIA_MAX_BYTES = 20 * 1024 * 1024;

@@ -30,7 +30,6 @@ const HOME_CATEGORY_REFERENCE_KINDS = new Set(['category', 'category_id', 'categ
 const CATALOGUE_CARD_BATCH_SIZE = 48;
 const CMS_PAGE_SLUG_BY_ROUTE_ID = {
   home: 'home',
-  about: 'about',
   'payment-info': 'payment',
   'delivery-info': 'delivery',
   'bonuses-info': 'bonuses',
@@ -295,9 +294,10 @@ async function loadCmsPageSeed(slug) {
   }
 }
 
-async function loadEditorialPageSeed(path) {
+async function loadEditorialPageSeed(path, cmsSlug) {
   try {
-    const page = await getCmsEditorialPage(path, { signal: AbortSignal.timeout(6000) });
+    const options = { signal: AbortSignal.timeout(6000) };
+    const page = cmsSlug ? await getCmsPage(cmsSlug, options) : await getCmsEditorialPage(path, options);
     return { page, statusCode: 200 };
   } catch (error) {
     return { page: null, statusCode: error?.status === 404 ? 404 : 503 };
@@ -632,7 +632,9 @@ export async function loadSsrRequestData({
   }
 
   const cmsPageSlug = CMS_PAGE_SLUG_BY_ROUTE_ID[route.id];
-  const isEditorialPage = route.id === 'editorial-page';
+  const isAboutPage = route.id === 'about';
+  const isEditorialPage = route.id === 'editorial-page' || isAboutPage;
+  const editorialPath = isAboutPage ? route.path : params.path;
   const legalFileName = LEGAL_FILE_BY_ROUTE_ID[route.id];
   const legalKey = LEGAL_KEY_BY_ROUTE_ID[route.id];
   const [
@@ -651,7 +653,7 @@ export async function loadSsrRequestData({
         ? loadDirectoryData({ routeId: route.id, params, requestQuery })
         : Promise.resolve(null),
       isEditorialPage
-        ? loadEditorialPageSeed(params.path)
+        ? loadEditorialPageSeed(editorialPath, isAboutPage ? 'about' : undefined)
         : cmsPageSlug ? loadCmsPageSeed(cmsPageSlug) : Promise.resolve(null),
       route.id === 'product' && params.id
         ? loadProductSeed(params.id)
@@ -696,7 +698,7 @@ export async function loadSsrRequestData({
     statusCode = resolvedPageSeed.statusCode;
     ssrData.routeData = {
       kind: 'editorial-page',
-      path: params.path,
+      path: editorialPath,
       page: resolvedPageSeed.page,
       statusCode
     };

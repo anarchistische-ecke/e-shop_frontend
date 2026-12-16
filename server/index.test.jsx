@@ -597,6 +597,49 @@ describe('storefront SSR server', () => {
     ).toEqual([]);
   });
 
+  it('obeys about page publish state without falling back to legacy content', async () => {
+    const originalFetch = fetch;
+    const legacyHeading = 'Дом начинается с мягких тканей и спокойного сна';
+
+    const published = await request(app).get('/about');
+    expect(published.status).toBe(200);
+    expect(published.headers['cache-control']).toBe('no-store');
+    expect(published.text).toContain(aboutPage.title);
+    expect(published.text).toContain('Создаем спокойный дом');
+
+    const unpublishedFetch = vi.fn(async (input, init = {}) => {
+      const targetUrl =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+          ? input.toString()
+          : input.url;
+      const { pathname } = new URL(targetUrl);
+
+      if (pathname === '/content/pages/about') {
+        return notFoundResponse('About page not found');
+      }
+
+      return originalFetch(input, init);
+    });
+    vi.stubGlobal('fetch', unpublishedFetch);
+
+    const unpublished = await request(app).get('/about');
+    expect(unpublished.status).toBe(404);
+    expect(unpublished.headers['cache-control']).toBe('no-store');
+    expect(unpublished.text).not.toContain(legacyHeading);
+    expect(unpublished.text).not.toContain(aboutPage.title);
+    expect(unpublished.text).not.toContain('Создаем спокойный дом');
+    expect(unpublished.text).toMatch(/<meta[^>]+name="robots"[^>]+content="[^"]*noindex/i);
+
+    vi.stubGlobal('fetch', originalFetch);
+    const republished = await request(app).get('/about');
+    expect(republished.status).toBe(200);
+    expect(republished.headers['cache-control']).toBe('no-store');
+    expect(republished.text).toContain(aboutPage.title);
+    expect(republished.text).toContain('Создаем спокойный дом');
+  });
+
   it('renders an active campaign on its canonical SSR landing route', async () => {
     const response = await request(app).get('/promo/spring');
 

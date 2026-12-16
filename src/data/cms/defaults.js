@@ -27,7 +27,6 @@ export const DEFAULT_HEADER_NAVIGATION = [
     description: 'Основные сервисные ссылки в шапке сайта.',
     sort: 1,
     items: [
-      { label: 'О бренде', url: '/about', itemType: 'link', openInNewTab: false, sort: 1 },
       {
         label: 'Доставка',
         url: '/info/delivery',

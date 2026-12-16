@@ -1,4 +1,4 @@
-import { getCategories, getCmsEditorialIndexPaths, getProducts } from '../src/api/index.js';
+import { getCategories, getCmsEditorialIndexPaths, getCmsPage, getProducts } from '../src/api/index.js';
 import { legalTokens } from '../src/data/legal/constants.js';
 import { readEnv } from '../src/config/runtime.js';
 import { buildProductPath } from '../src/utils/url.js';
@@ -23,7 +23,6 @@ const CORE_PUBLIC_PATHS = [
   '/catalog',
   '/category/popular',
   '/category/new',
-  '/about',
   '/info/delivery',
   '/info/payment',
   '/info/production',
@@ -193,12 +192,16 @@ export function createSeoAssetsHandlers({ origin = legalTokens.SITE_URL } = {}) 
   }
 
   async function getSitemapXml() {
-    const [catalogueEntries, editorialPaths] = await Promise.all([
+    const [catalogueEntries, editorialPaths, aboutPage] = await Promise.all([
       getCatalogueEntries(),
-      getCmsEditorialIndexPaths({ signal: AbortSignal.timeout(6000) }).catch(() => [])
+      getCmsEditorialIndexPaths({ signal: AbortSignal.timeout(6000) }).catch(() => []),
+      getCmsPage('about', { signal: AbortSignal.timeout(6000) }).catch(() => null)
     ]);
     const urls = new Set(catalogueEntries.map(({ loc }) => loc));
     addEditorialUrls(urls, editorialPaths, canonicalOrigin);
+    if (aboutPage?.path === '/about' && !/(?:^|[\s,])(?:noindex|none)(?:$|[\s,])/i.test(aboutPage.robots || '')) {
+      urls.add(buildAbsoluteUrl('/about', canonicalOrigin));
+    }
     return renderSitemapXml(sortSitemapEntries(urls));
   }
 

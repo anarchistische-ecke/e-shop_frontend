@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getCategories, getCmsEditorialIndexPaths, getProducts } from '../src/api/index.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getCategories, getCmsEditorialIndexPaths, getCmsPage, getProducts } from '../src/api/index.js';
 import {
   buildRobotsTxt,
   buildSitemapEntries,
@@ -12,8 +12,13 @@ import {
 vi.mock('../src/api/index.js', () => ({
   getCategories: vi.fn(),
   getCmsEditorialIndexPaths: vi.fn(),
+  getCmsPage: vi.fn(),
   getProducts: vi.fn()
 }));
+
+beforeEach(() => {
+  getCmsPage.mockResolvedValue(null);
+});
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -85,6 +90,34 @@ describe('seo assets', () => {
     expect(getProducts).toHaveBeenCalledTimes(1);
     expect(getCategories).toHaveBeenCalledTimes(1);
     expect(getCmsEditorialIndexPaths).toHaveBeenCalledTimes(3);
+  });
+
+  it('includes /about in the sitemap only when the about page is published and indexable', async () => {
+    vi.stubEnv('SEO_ASSET_CACHE_TTL_MS', '0');
+    getProducts.mockResolvedValue([{ id: 'item-1', slug: 'linen' }]);
+    getCategories.mockResolvedValue([{ slug: 'linen' }]);
+    getCmsEditorialIndexPaths.mockResolvedValue([]);
+    const { getSitemapXml } = createSeoAssetsHandlers({ origin: 'https://example.test' });
+
+    getCmsPage.mockResolvedValueOnce({
+      path: '/about',
+      robots: 'index,follow'
+    });
+    const indexed = await getSitemapXml();
+    expect(indexed).toContain('<loc>https://example.test/about</loc>');
+    expect(getCmsPage).toHaveBeenCalledWith('about', { signal: expect.any(AbortSignal) });
+
+    getCmsPage.mockRejectedValueOnce(new Error('Not found'));
+    const missing = await getSitemapXml();
+    expect(missing).not.toContain('/about');
+
+    getCmsPage.mockResolvedValueOnce({
+      path: '/about',
+      robots: 'noindex,follow'
+    });
+    const noindex = await getSitemapXml();
+    expect(noindex).not.toContain('/about');
+    expect(getCmsPage).toHaveBeenCalledTimes(3);
   });
 
   it('builds robots.txt with Yandex Clean-param and sitemap rules', () => {

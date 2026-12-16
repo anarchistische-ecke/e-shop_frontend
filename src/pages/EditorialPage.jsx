@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
-import { getCmsEditorialPage } from '../api';
+import { getCmsEditorialPage, getCmsPage } from '../api';
 import Seo from '../components/Seo';
 import { CmsPageUnavailableState } from '../components/cms/CmsManagedPage';
 import CmsPageRenderer from '../components/cms/CmsPageRenderer';
@@ -12,7 +12,7 @@ const subscribe = () => () => {};
 const getClientSnapshot = () => false;
 const getServerSnapshot = () => true;
 
-function EditorialContent({ path }) {
+function EditorialContent({ path, cmsSlug }) {
   const { routeData } = useSsrData();
   const useInitialSeed = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   const [result, setResult] = useState(() =>
@@ -24,7 +24,9 @@ function EditorialContent({ path }) {
   useEffect(() => {
     if (result) return undefined;
     const controller = new AbortController();
-    getCmsEditorialPage(path, { signal: controller.signal }).then(
+    const options = { signal: controller.signal };
+    const request = cmsSlug ? getCmsPage(cmsSlug, options) : getCmsEditorialPage(path, options);
+    request.then(
       (page) => {
         if (!controller.signal.aborted) setResult({ statusCode: 200, page });
       },
@@ -33,7 +35,7 @@ function EditorialContent({ path }) {
       }
     );
     return () => controller.abort();
-  }, [path, result]);
+  }, [cmsSlug, path, result]);
 
   if (!result) {
     return <p className="page-shell page-section text-center text-sm text-muted" role="status">Загружаем контент…</p>;
@@ -51,8 +53,8 @@ function EditorialContent({ path }) {
   return <CmsPageRenderer page={{ ...result.page, path: canonicalPath }} />;
 }
 
-export default function EditorialPage() {
+export default function EditorialPage({ canonicalPath, cmsSlug } = {}) {
   const { pathname } = useLocation();
-  const path = resolveEditorialPath(pathname);
-  return path ? <EditorialContent key={path} path={path} /> : <NotFound />;
+  const path = canonicalPath || resolveEditorialPath(pathname);
+  return path ? <EditorialContent key={path} path={path} cmsSlug={cmsSlug} /> : <NotFound />;
 }
