@@ -454,14 +454,14 @@ function ProductPage() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const variantId = params.get('variant');
-    if (!variantId || !productVariants.length || selectedVariant?.id === variantId) {
+    if (!variantId || !productVariants.length) {
       return;
     }
     const variantFromUrl = productVariants.find((variant) => String(variant?.id || '') === variantId);
     if (variantFromUrl) {
       setSelectedVariant(variantFromUrl);
     }
-  }, [location.search, productVariants, selectedVariant?.id]);
+  }, [location.search, productVariants]);
   const hasColorOptions = useMemo(
     () => productVariants.some(hasStructuredColor),
     [productVariants]

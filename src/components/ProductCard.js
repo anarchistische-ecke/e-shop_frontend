@@ -38,10 +38,16 @@ function ProductCard({
   const location = useLocation();
   const { isWishlisted, toggle } = useContext(WishlistContext);
   const primaryVariant = getPrimaryVariant(product);
+  const productPath = buildProductPath(product);
+  const productHref = product.preselectVariant && primaryVariant?.id
+    ? `${productPath}?variant=${encodeURIComponent(primaryVariant.id)}`
+    : productPath;
 
   const currentPrice = primaryVariant?.price
     ? moneyToNumber(primaryVariant.price)
     : getProductPrice(product);
+  const maxPrice = Number(product.maxPriceMinor || 0) / 100;
+  const availableSizes = product.availableSizes || [];
   const oldPrice = primaryVariant?.oldPrice
     ? moneyToNumber(primaryVariant.oldPrice)
     : product.oldPrice
@@ -96,8 +102,7 @@ function ProductCard({
     || product?.material
     || product?.size
     || product?.color
-    || product?.brandName
-    || product?.brand?.name
+    || (product.listingVariantsScoped ? '' : product?.brandName || product?.brand?.name)
     || '';
   const attributeLine = String(attributeCandidate).trim().replace(/\s+/g, ' ').toLowerCase() === stockLabel.toLowerCase()
     ? ''
@@ -140,7 +145,7 @@ function ProductCard({
       ) : null}
       <div className="relative">
         <Link
-          to={buildProductPath(product)}
+          to={productHref}
           state={{ fromPath: `${location.pathname}${location.search}`, fromLabel }}
           tabIndex={-1}
           aria-hidden="true"
@@ -217,7 +222,7 @@ function ProductCard({
 
       <div className="mt-2.5 flex flex-1 flex-col gap-1.5">
         <Link
-          to={buildProductPath(product)}
+          to={productHref}
           state={{ fromPath: `${location.pathname}${location.search}`, fromLabel }}
           className="focus-ring-soft block rounded-sm hover:text-primary"
           onClick={handleProductClick}
@@ -227,7 +232,7 @@ function ProductCard({
 
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className={`text-base font-bold tabular-nums ${hasDiscount ? 'text-sale' : 'text-ink'}`}>
-            {currentPrice.toLocaleString('ru-RU')} ₽
+            {maxPrice > currentPrice ? 'от ' : ''}{currentPrice.toLocaleString('ru-RU')} ₽
           </span>
           {hasDiscount ? (
             <span className="text-xs tabular-nums text-muted line-through">{oldPrice.toLocaleString('ru-RU')} ₽</span>
@@ -235,6 +240,7 @@ function ProductCard({
         </div>
 
         {attributeLine ? <p className={merchandisingLine ? 'text-xs leading-snug text-muted' : 'line-clamp-1 text-xs text-muted'}>{attributeLine}</p> : null}
+        {availableSizes.length ? <p className="text-xs leading-snug text-muted">{availableSizes.join(' · ')}</p> : null}
         <p className={`text-xs ${isAvailable ? 'text-primary' : 'font-semibold text-muted'}`}>{stockLabel}</p>
 
         {isAvailable && (onQuickView || showAddToCart) ? (
@@ -258,6 +264,8 @@ function ProductCardPurchaseActions({ product, onQuickView, showAddToCart }) {
   const [isWorking, setIsWorking] = useState(false);
   const [selectionProduct, setSelectionProduct] = useState(null);
   const pending = useRef(false);
+  const hasMultipleOptions = product.listingVariantsScoped
+    && toArray(product.variants).filter((variant) => Number(variant.stock ?? variant.stockQuantity) > 0).length > 1;
 
   useEffect(() => () => {
     pending.current = false;
@@ -269,7 +277,8 @@ function ProductCardPurchaseActions({ product, onQuickView, showAddToCart }) {
     setStatus(null);
     setIsWorking(true);
     try {
-      const hasVariantData = toArray(product.variants).some((variant) => variant?.id);
+      const hasVariantData = product.listingVariantsScoped
+        || (!product.primaryVariant && toArray(product.variants).some((variant) => variant?.id));
       const detail = hasVariantData ? product : await getProduct(product.id);
       if (!pending.current) return;
       const variants = detail?.isActive === false
@@ -326,7 +335,7 @@ function ProductCardPurchaseActions({ product, onQuickView, showAddToCart }) {
           onClick={() => resolvePurchaseAction(true)}
           disabled={isWorking}
         >
-          Быстрый просмотр
+          {hasMultipleOptions ? 'Выбрать вариант' : 'Быстрый просмотр'}
         </Button>
       ) : null}
       {showAddToCart ? (
@@ -339,7 +348,7 @@ function ProductCardPurchaseActions({ product, onQuickView, showAddToCart }) {
             onClick={() => resolvePurchaseAction()}
             disabled={isWorking}
           >
-            {isWorking ? 'Подождите…' : 'В корзину'}
+            {isWorking ? 'Подождите…' : hasMultipleOptions ? 'Выбрать вариант' : 'В корзину'}
           </Button>
         </div>
       ) : null}

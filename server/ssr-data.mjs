@@ -170,6 +170,8 @@ function listingParamsForRoute(routeId, params, requestQuery) {
     scope: routeId === 'catalog' ? normalizeQueryValue(requestQuery?.scope) : '',
     q: normalizeQueryValue(requestQuery?.query),
     brand: normalizeQueryValue(requestQuery?.brand),
+    bedSize: normalizeQueryValue(requestQuery?.bedSize),
+    fabric: normalizeQueryValue(requestQuery?.fabric),
     minPriceMinor: rublesToMinor(requestQuery?.minPrice),
     maxPriceMinor: rublesToMinor(requestQuery?.maxPrice),
     inStock: ['1', 'true', 'yes'].includes(String(normalizeQueryValue(requestQuery?.inStock) || '').toLowerCase()),

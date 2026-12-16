@@ -252,6 +252,8 @@ export async function getCatalogueListing(params = {}) {
   appendText('scope', params.scope);
   appendText('q', params.q ?? params.query);
   appendText('brand', params.brand);
+  appendText('bedSize', params.bedSize);
+  appendText('fabric', params.fabric);
   if (Number.isFinite(Number(params.minPriceMinor))) {
     query.append('minPriceMinor', String(Math.max(0, Number(params.minPriceMinor))));
   }

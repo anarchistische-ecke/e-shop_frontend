@@ -15,6 +15,8 @@ export function hasListingSeoVariant(params = {}, { source = 'catalog', category
     normalizeText(params.query) ||
       normalizeText(params.scope) ||
       normalizeText(params.brand) ||
+      normalizeText(params.bedSize) ||
+      normalizeText(params.fabric) ||
       normalizeText(params.minPrice) ||
       normalizeText(params.maxPrice) ||
       normalizeText(params.original) ||

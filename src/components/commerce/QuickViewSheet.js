@@ -116,6 +116,9 @@ function QuickViewSheet({
   const stock = selectedVariant ? getStockValue(selectedVariant) : 0;
   const isOutOfStock = !selectedVariant || stock <= 0;
   const productPath = product ? buildProductPath(product) : '/catalog';
+  const selectedProductPath = selectedVariant?.id
+    ? `${productPath}?variant=${encodeURIComponent(selectedVariant.id)}`
+    : productPath;
 
   const colorOptions = useMemo(() => {
     const map = new Map();
@@ -339,7 +342,7 @@ function QuickViewSheet({
               +
             </button>
           </div>
-          <Button as={Link} to={productPath} state={{ fromPath: `${location.pathname}${location.search}` }} variant="secondary" block onClick={onClose}>
+          <Button as={Link} to={selectedProductPath} state={{ fromPath: `${location.pathname}${location.search}` }} variant="secondary" block onClick={onClose}>
             Полная карточка
           </Button>
         </div>

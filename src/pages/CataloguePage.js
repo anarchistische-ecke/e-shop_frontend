@@ -7,7 +7,8 @@ import { PRODUCT_LIST_SORT_OPTIONS } from '../features/product-list/constants';
 import {
   ProductFiltersDesktop,
   ProductFiltersSheet,
-  ProductFiltersTrigger
+  ProductFiltersTrigger,
+  ProductQuickSizes
 } from '../features/product-list/ProductFilters';
 import ProductPagination from '../features/product-list/ProductPagination';
 import { resolveCategoryToken } from '../features/product-list/selectors';
@@ -132,8 +133,12 @@ function CataloguePage() {
   }, [hasQuery, list.loading, list.totalItems, params.query, params.scope]);
 
   const clearFilterByKey = (key) => {
+    if (key === 'bedSize' || key === 'fabric') {
+      updateParams({ [key]: '' });
+      return;
+    }
     if (key === 'scope') {
-      updateParams({ scope: '' });
+      updateParams({ scope: '', bedSize: '', fabric: '' });
       return;
     }
     if (key === 'brand') {
@@ -155,12 +160,23 @@ function CataloguePage() {
 
   const filterProps = {
     brands: list.brands,
+    bedSizes: list.bedSizes,
+    fabrics: list.fabrics,
+    saleAvailable: list.saleAvailable,
     priceBounds: list.priceBounds,
     params,
     activeFilterCount: list.activeFilters.length,
     onBrandChange: (brand) => {
       trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'brand', has_value: Boolean(brand) });
       updateParams({ brand });
+    },
+    onBedSizeChange: (bedSize) => {
+      trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'bed_size', has_value: Boolean(bedSize) });
+      updateParams({ bedSize });
+    },
+    onFabricChange: (fabric) => {
+      trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'fabric', has_value: Boolean(fabric) });
+      updateParams({ fabric });
     },
     onMinPriceChange: (minPrice) => {
       trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'min_price', has_value: Boolean(minPrice) });
@@ -182,6 +198,8 @@ function CataloguePage() {
       trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'mobile_sheet_apply' });
       updateParams({
         brand: draft.brand || '',
+        bedSize: draft.bedSize || '',
+        fabric: draft.fabric || '',
         minPrice: draft.minPrice || '',
         maxPrice: draft.maxPrice || '',
         inStock: Boolean(draft.inStock),
@@ -268,28 +286,29 @@ function CataloguePage() {
               type="button"
               onClick={() => {
                 trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'scope', scope: 'all' });
-                updateParams({ scope: '' });
+                updateParams({ scope: '', bedSize: '', fabric: '' });
               }}
               aria-pressed={!params.scope}
               className="focus-ring-soft min-h-11 shrink-0 whitespace-nowrap border-b-2 border-transparent text-sm text-muted hover:text-primary aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
             >
               Весь каталог
             </button>
-            {list.navCategories.map((category) => {
-              const token = normalizeSearchText(resolveCategoryToken(category));
-              const isActive = params.scope === token;
+            {[...list.navCategories].sort((left, right) => Number(resolveCategoryToken(right) === 'kpb') - Number(resolveCategoryToken(left) === 'kpb')).map((category) => {
+              const token = resolveCategoryToken(category);
+              const isActive = normalizeSearchText(params.scope) === normalizeSearchText(token);
+              const label = category.name === 'Постельное белье с пододеяльником' ? 'С пододеяльником' : category.name;
               return (
                 <button
                   key={resolveCategoryToken(category)}
                   type="button"
                   onClick={() => {
                     trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'scope', scope: isActive ? 'all' : token });
-                    updateParams({ scope: isActive ? '' : token });
+                    updateParams({ scope: isActive ? '' : token, bedSize: '', fabric: '' });
                   }}
                   aria-pressed={isActive}
                   className="focus-ring-soft min-h-11 shrink-0 whitespace-nowrap border-b-2 border-transparent text-sm text-muted hover:text-primary aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
                 >
-                  {category.name}
+                  {label}
                 </button>
               );
             })}
@@ -308,7 +327,7 @@ function CataloguePage() {
           />
           <ProductFiltersDesktop
             {...filterProps}
-            className="hidden grid-cols-[minmax(9rem,1fr)_minmax(12rem,1.25fr)_auto] items-end gap-2 lg:grid"
+            className="hidden flex-wrap items-end gap-2 lg:flex"
           />
           <label htmlFor="catalog-sort" className="sr-only">Сортировка товаров</label>
           <Select
@@ -320,11 +339,22 @@ function CataloguePage() {
             }}
             className="min-w-0 text-sm"
           >
-            {PRODUCT_LIST_SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+            {PRODUCT_LIST_SORT_OPTIONS.filter((option) => option.value !== 'discount' || list.saleAvailable || params.sort === 'discount').map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.value === 'bestMatch' && !hasQuery ? 'Рекомендуем' : option.label}
+              </option>
             ))}
           </Select>
         </section>
+
+        {list.bedSizes.length ? (
+          <div className="mt-3">
+            <ProductQuickSizes sizes={list.bedSizes} selectedSize={params.bedSize} onChange={filterProps.onBedSizeChange} />
+          </div>
+        ) : null}
+        <Link to="/info/delivery" className="focus-ring-soft mt-1 inline-flex min-h-9 items-center text-xs text-muted underline underline-offset-2">
+          Доставка по России рассчитывается отдельно
+        </Link>
 
         <ProductFiltersSheet
           {...filterProps}

@@ -18,7 +18,8 @@ import { PRODUCT_LIST_SORT_OPTIONS } from '../features/product-list/constants';
 import {
   ProductFiltersDesktop,
   ProductFiltersSheet,
-  ProductFiltersTrigger
+  ProductFiltersTrigger,
+  ProductQuickSizes
 } from '../features/product-list/ProductFilters';
 import ProductPagination from '../features/product-list/ProductPagination';
 import { resolveCategoryToken } from '../features/product-list/selectors';
@@ -92,7 +93,7 @@ function CategoryPage() {
       return list.activeCategory.presentation.marketingSubtitle;
     }
     if (slug === 'popular') {
-      return 'Рекомендуем на основе популярности и разнообразия моделей.';
+      return 'Подборка домашнего текстиля из разных коллекций.';
     }
     if (slug === 'new') {
       return 'Свежие поступления из последних коллекций.';
@@ -190,6 +191,10 @@ function CategoryPage() {
   }, [list.loading, list.pageSize, list.pagedProducts, list.safePage, slug]);
 
   const clearFilterByKey = (key) => {
+    if (key === 'bedSize' || key === 'fabric') {
+      updateParams({ [key]: '' });
+      return;
+    }
     if (key === 'brand') {
       updateParams({ brand: '' });
       return;
@@ -214,12 +219,23 @@ function CategoryPage() {
 
   const filterProps = {
     brands: list.brands,
+    bedSizes: list.bedSizes,
+    fabrics: list.fabrics,
+    saleAvailable: list.saleAvailable,
     priceBounds: list.priceBounds,
     params,
     activeFilterCount: list.activeFilters.length,
     onBrandChange: (brand) => {
       trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'brand', page_type: 'category', has_value: Boolean(brand) });
       updateParams({ brand });
+    },
+    onBedSizeChange: (bedSize) => {
+      trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'bed_size', has_value: Boolean(bedSize) });
+      updateParams({ bedSize });
+    },
+    onFabricChange: (fabric) => {
+      trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'fabric', has_value: Boolean(fabric) });
+      updateParams({ fabric });
     },
     onMinPriceChange: (minPrice) => {
       trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'min_price', page_type: 'category', has_value: Boolean(minPrice) });
@@ -241,6 +257,8 @@ function CategoryPage() {
       trackGoal(METRIKA_GOALS.SEARCH_FILTER_CHANGE, { filter: 'mobile_sheet_apply', page_type: 'category' });
       updateParams({
         brand: draft.brand || '',
+        bedSize: draft.bedSize || '',
+        fabric: draft.fabric || '',
         minPrice: draft.minPrice || '',
         maxPrice: draft.maxPrice || '',
         inStock: Boolean(draft.inStock),
@@ -324,7 +342,7 @@ function CategoryPage() {
           />
           <ProductFiltersDesktop
             {...filterProps}
-            className="hidden grid-cols-[minmax(8rem,1fr)_minmax(11rem,1.2fr)_auto] items-end gap-2 lg:grid"
+            className="hidden flex-wrap items-end gap-2 lg:flex"
           />
           <label htmlFor="category-sort" className="sr-only">Сортировка товаров</label>
           <Select
@@ -336,8 +354,10 @@ function CategoryPage() {
             }}
             className="min-w-0 text-sm"
           >
-            {PRODUCT_LIST_SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+            {PRODUCT_LIST_SORT_OPTIONS.filter((option) => option.value !== 'discount' || list.saleAvailable || params.sort === 'discount').map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.value === 'bestMatch' && !params.query ? 'Рекомендуем' : option.label}
+              </option>
             ))}
           </Select>
           <div className="hidden gap-1 sm:flex">
@@ -349,6 +369,15 @@ function CategoryPage() {
             </Button>
           </div>
         </section>
+
+        {list.bedSizes.length ? (
+          <div className="mt-3">
+            <ProductQuickSizes sizes={list.bedSizes} selectedSize={params.bedSize} onChange={filterProps.onBedSizeChange} />
+          </div>
+        ) : null}
+        <Link to="/info/delivery" className="focus-ring-soft mt-1 inline-flex min-h-9 items-center text-xs text-muted underline underline-offset-2">
+          Доставка по России рассчитывается отдельно
+        </Link>
 
         <ProductFiltersSheet
           {...filterProps}

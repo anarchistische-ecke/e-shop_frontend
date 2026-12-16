@@ -36,6 +36,8 @@ export function useProductListRouteState({ source = 'catalog', categorySlug = ''
     updateParams({
       scope: '',
       brand: '',
+      bedSize: '',
+      fabric: '',
       minPrice: '',
       maxPrice: '',
       inStock: false,

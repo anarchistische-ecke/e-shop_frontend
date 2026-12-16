@@ -29,6 +29,8 @@ function buildListingRequest({ source, categorySlug, params }) {
     scope: source === 'catalog' ? params.scope : '',
     q: params.query,
     brand: params.brand,
+    bedSize: params.bedSize,
+    fabric: params.fabric,
     minPriceMinor: toMinor(params.minPrice),
     maxPriceMinor: toMinor(params.maxPrice),
     inStock: params.inStock,
@@ -93,7 +95,9 @@ export function useProductList({ source = 'catalog', categorySlug = '', params =
   }, [requestKey]);
 
   const categories = directory.categories || [];
-  const brands = directory.brands || [];
+  const brands = listing?.facets?.brands ?? directory.brands ?? [];
+  const bedSizes = listing?.facets?.bedSizes ?? [];
+  const fabrics = listing?.facets?.fabrics ?? [];
   const products = Array.isArray(listing?.items) ? listing.items : [];
   const normalizedQuery = normalizeSearchText(deferredParams.query || '');
   const normalizedScope = normalizeSearchText(deferredParams.scope || '');
@@ -181,6 +185,12 @@ export function useProductList({ source = 'catalog', categorySlug = '', params =
   if (deferredParams.brand) {
     activeFilters.push({ key: 'brand', label: `Бренд: ${activeBrand?.name || deferredParams.brand}` });
   }
+  if (deferredParams.bedSize) {
+    activeFilters.push({ key: 'bedSize', label: bedSizes.find(({ key }) => key === deferredParams.bedSize)?.label || 'Размер' });
+  }
+  if (deferredParams.fabric) {
+    activeFilters.push({ key: 'fabric', label: fabrics.find(({ key }) => key === deferredParams.fabric)?.label || 'Ткань' });
+  }
   if (normalizedScope) {
     activeFilters.push({ key: 'scope', label: `Категория: ${scopeCategoryLabel}` });
   }
@@ -207,6 +217,9 @@ export function useProductList({ source = 'catalog', categorySlug = '', params =
     error: listingError || directory.error,
     categories,
     brands,
+    bedSizes,
+    fabrics,
+    saleAvailable: Number(listing?.facets?.saleCount || 0) > 0,
     products,
     navCategories,
     activeCategory,

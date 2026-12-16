@@ -220,4 +220,60 @@ describe('ProductCard', () => {
     expect(view.addItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'compact-1' }), 'v-after-retry', 1);
     view.unmount();
   });
+
+  it('legacy compact product listing primaryVariant also in variants fetches detail and never adds default', async () => {
+    const primaryVariant = { id: 'v-primary', name: '50 × 70', stock: 6, price: { amount: 450000 } };
+    const legacyProduct = {
+      ...compactProduct,
+      stock: 12,
+      primaryVariant,
+      variants: [primaryVariant]
+    };
+    getProduct.mockResolvedValueOnce({
+      ...compactProduct,
+      variants: [
+        { id: 'v-real-1', name: '50 × 70', stock: 6 },
+        { id: 'v-real-2', name: '70 × 70', stock: 4 }
+      ]
+    });
+    const onQuickView = vi.fn();
+    const view = renderCard(legacyProduct, { onQuickView });
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('Быстрый просмотр'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    expect(getProduct).toHaveBeenCalledTimes(1);
+    expect(getProduct).toHaveBeenCalledWith('compact-1');
+    expect(onQuickView).toHaveBeenCalledTimes(1);
+    expect(onQuickView.mock.calls[0]?.[0]?.variants.map(({ id }) => id)).toEqual(['v-real-1', 'v-real-2']);
+    expect(view.addItem).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('listingVariantScoped product preserves filter-matched variants and shows selection for multiple', async () => {
+    const scopedProduct = {
+      ...baseProduct,
+      variants: [
+        { id: 'v-match-1', name: '50 × 70', stock: 2, price: { amount: 450000 } },
+        { id: 'v-match-2', name: '70 × 70', stock: 3, price: { amount: 550000 } }
+      ],
+      listingVariantsScoped: true
+    };
+    const onQuickView = vi.fn();
+    const view = renderCard(scopedProduct, { onQuickView });
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('Выбрать вариант'));
+
+    expect(button).toBeTruthy();
+    await act(async () => {
+      button.click();
+    });
+
+    expect(getProduct).not.toHaveBeenCalled();
+    expect(onQuickView).toHaveBeenCalledTimes(1);
+    expect(onQuickView.mock.calls[0]?.[0]?.variants.map(({ id }) => id)).toEqual(['v-match-1', 'v-match-2']);
+    expect(view.addItem).not.toHaveBeenCalled();
+    view.unmount();
+  });
 });

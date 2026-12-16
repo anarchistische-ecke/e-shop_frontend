@@ -44,6 +44,8 @@ export function parseProductListSearchParams(
     query: normalizeString(params.get('query')),
     scope: normalizeString(params.get('scope')),
     brand: normalizeString(params.get('brand')),
+    bedSize: normalizeString(params.get('bedSize')),
+    fabric: normalizeString(params.get('fabric')),
     sort: normalizeString(params.get('sort')) || defaultSort,
     minPrice: normalizeNullableNumber(params.get('minPrice')),
     maxPrice: normalizeNullableNumber(params.get('maxPrice')),
@@ -69,6 +71,12 @@ export function buildProductListSearchParams(
   }
   if (normalizeString(values.brand)) {
     params.set('brand', normalizeString(values.brand));
+  }
+  if (normalizeString(values.bedSize)) {
+    params.set('bedSize', normalizeString(values.bedSize));
+  }
+  if (normalizeString(values.fabric)) {
+    params.set('fabric', normalizeString(values.fabric));
   }
   if (normalizeString(values.sort) && normalizeString(values.sort) !== defaultSort) {
     params.set('sort', normalizeString(values.sort));
