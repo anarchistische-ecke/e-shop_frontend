@@ -29,6 +29,9 @@ export function isSafeCmsUrl(url) {
   if (typeof url !== 'string' || !url.trim()) {
     return false;
   }
+  if (url.startsWith('#')) {
+    return url.length > 1 && !/[\s\p{Cc}]/u.test(url);
+  }
   try {
     const parsed = new URL(url);
     return ['https:', 'mailto:', 'tel:'].includes(parsed.protocol);
@@ -215,7 +218,7 @@ export function CmsAction({ label, url, variant = 'primary', className = '' }) {
     return null;
   }
 
-  if (isInternalUrl(url)) {
+  if (isInternalUrl(url) && !url.includes('#')) {
     return (
       <Button as={Link} to={url} variant={variant} className={className}>
         {label}

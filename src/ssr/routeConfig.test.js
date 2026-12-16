@@ -57,12 +57,28 @@ describe('storefront route config', () => {
     });
   });
 
-  it('falls back to the synthetic 404 route for unknown paths', () => {
-    expect(matchStorefrontRoute('/missing-page')).toMatchObject({
+  it('routes eligible unmatched paths to the exact editorial lookup', () => {
+    expect(matchStorefrontRoute('/info/%D0%9B%D1%91%D0%BD/')).toMatchObject({
+      route: { id: 'editorial-page', renderMode: 'ssr' },
+      params: { path: '/info/Лён/' }
+    });
+    expect(matchStorefrontRoute('/Info/Article').params.path).toBe('/Info/Article');
+    expect(matchStorefrontRoute(`/${'x'.repeat(254)}`).route.id).toBe('editorial-page');
+  });
+
+  it.each([
+    '/manager/unknown', '/HOME/unknown', '/api/unknown', '/assets/unknown', '/legal-assets/unknown',
+    '/legal-docs/unknown', '/fonts/unknown', '/media/unknown', '/404',
+    '/info/a%2Fb', '/info/a%5Cb', '/info/%252f', '/info/%2e%2e', '/info/a%0A',
+    '/info/%ef', '/info//new', '//unknown', `/${'x'.repeat(255)}`
+  ])('falls back to the 404 route without editorial lookup for %s', (path) => {
+    expect(matchStorefrontRoute(path)).toMatchObject({
       route: { id: 'not-found', renderMode: 'ssr' },
       params: {}
     });
+  });
 
+  it('retains the wildcard renderer at the end of the route manifest', () => {
     expect(getAllStorefrontRouteConfigs().at(-1)).toMatchObject({
       id: 'not-found',
       path: '*',

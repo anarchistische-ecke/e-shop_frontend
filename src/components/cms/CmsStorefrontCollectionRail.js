@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useCmsCollection } from '../../contexts/CmsContentContext';
+import CmsImage from './CmsImage';
 import ResponsiveImage from '../media/ResponsiveImage';
 import { Card } from '../ui';
 import { moneyToNumber, resolveImageUrl } from '../../utils/product';
@@ -197,6 +198,19 @@ function CmsCollectionRailSection({ collectionKey, layoutVariant = 'cards' }) {
             ) : null}
           </div>
         </div>
+
+        {hero?.image?.url || hero?.mobileImage?.url ? (
+          <div className="overflow-hidden rounded-[24px] aspect-video md:aspect-[5/2]">
+            <CmsImage
+              media={hero.image}
+              mobileMedia={hero.mobileImage}
+              alt={title}
+              frameClassName="h-full w-full"
+              sizes="(min-width: 1280px) 72rem, 100vw"
+              preserveAspectRatio={false}
+            />
+          </div>
+        ) : null}
 
         <div className={collectionLayoutClass(layoutVariant)}>
           {collectionItems.map((entry, index) => (

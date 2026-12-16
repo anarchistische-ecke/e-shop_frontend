@@ -1,11 +1,24 @@
 // @vitest-environment node
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getCategories, getCmsEditorialIndexPaths, getProducts } from '../src/api/index.js';
 import {
   buildRobotsTxt,
   buildSitemapEntries,
+  createSeoAssetsHandlers,
   renderSitemapXml
 } from './seo-assets.mjs';
+
+vi.mock('../src/api/index.js', () => ({
+  getCategories: vi.fn(),
+  getCmsEditorialIndexPaths: vi.fn(),
+  getProducts: vi.fn()
+}));
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('seo assets', () => {
   it('builds sitemap entries from public canonical URLs only', () => {
@@ -34,6 +47,44 @@ describe('seo assets', () => {
 
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain('https://example.com/catalog?x=1&amp;y=2');
+  });
+
+  it('encodes only routable editorial URLs and preserves case and trailing slashes', () => {
+    const origin = 'https://example.test';
+    const coreEntries = buildSitemapEntries({ origin });
+    const entries = buildSitemapEntries({
+      origin,
+      editorialPaths: ['/Info/Лён/', '/Info/Лён/', '/info/delivery', '/manager/private', '/bad%2Fpath', '/caf%C3%A9', null]
+    });
+
+    expect(entries.filter((entry) => !coreEntries.some(({ loc }) => loc === entry.loc))).toEqual([
+      { loc: 'https://example.test/Info/%D0%9B%D1%91%D0%BD/' }
+    ]);
+  });
+
+  it('refreshes editorial paths independently of the catalogue cache and drops them on failure', async () => {
+    vi.stubEnv('SEO_ASSET_CACHE_TTL_MS', '600000');
+    getProducts.mockResolvedValue([{ id: 'item-1', slug: 'linen' }]);
+    getCategories.mockResolvedValue([{ slug: 'linen' }]);
+    getCmsEditorialIndexPaths
+      .mockResolvedValueOnce(['/Info/Лён/'])
+      .mockRejectedValueOnce(new Error('Editorial index unavailable'))
+      .mockResolvedValueOnce(['/New/']);
+    const { getSitemapXml } = createSeoAssetsHandlers({ origin: 'https://example.test' });
+
+    const first = await getSitemapXml();
+    expect(first).toContain('https://example.test/Info/%D0%9B%D1%91%D0%BD/');
+    const unavailable = await getSitemapXml();
+    expect(unavailable).not.toContain('/Info/');
+    expect(unavailable).toContain('/product/item-1/linen');
+    expect(unavailable).toContain('/category/linen');
+    expect(unavailable).toContain('<loc>https://example.test/catalog</loc>');
+    const refreshed = await getSitemapXml();
+    expect(refreshed).toContain('<loc>https://example.test/New/</loc>');
+    expect(refreshed).not.toContain('/Info/');
+    expect(getProducts).toHaveBeenCalledTimes(1);
+    expect(getCategories).toHaveBeenCalledTimes(1);
+    expect(getCmsEditorialIndexPaths).toHaveBeenCalledTimes(3);
   });
 
   it('builds robots.txt with Yandex Clean-param and sitemap rules', () => {

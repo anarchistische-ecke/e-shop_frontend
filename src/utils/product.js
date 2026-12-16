@@ -2,6 +2,7 @@
 // Includes helpers for prices and media attached to products/variants.
 
 import { getRuntimeConfig } from '../config/runtime';
+import { isCmsPreviewMediaPath } from './url';
 
 const inferImageBase = () => {
   return getRuntimeConfig().imageBase || '';
@@ -31,6 +32,7 @@ export function resolveImageUrl(value = '') {
   if (/^(https?:)?\/\//i.test(raw) || raw.startsWith('data:') || raw.startsWith('blob:')) {
     return normalizeAssetUrl(raw);
   }
+  if (isCmsPreviewMediaPath(raw)) return raw;
   const imageBase = inferImageBase().replace(/\/$/, '');
   if (!imageBase) return normalizeAssetUrl(raw);
   return normalizeAssetUrl(`${imageBase}/${raw.replace(/^\//, '')}`);

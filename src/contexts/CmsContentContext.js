@@ -17,6 +17,7 @@ const EMPTY_NAVIGATION = [];
 const CmsContentContext = createContext({
   siteSettings: DEFAULT_CMS_SITE_SETTINGS,
   footerNavigation: DEFAULT_FOOTER_NAVIGATION,
+  headerNavigation: null,
   isSiteSettingsLoaded: false,
   isFooterNavigationLoaded: false,
   siteSettingsError: null,
@@ -140,6 +141,9 @@ export function CmsContentProvider({ children, initialData = null }) {
     : null;
   const seededFooterNavigation = initialData?.footerNavigation
     ? normalizeNavigationGroups(initialData.footerNavigation, DEFAULT_FOOTER_NAVIGATION)
+    : null;
+  const seededHeaderNavigation = Array.isArray(initialData?.headerNavigation)
+    ? initialData.headerNavigation
     : null;
   const seededPages = useMemo(
     () => normalizePagesBySlug(initialData?.pages),
@@ -346,6 +350,7 @@ export function CmsContentProvider({ children, initialData = null }) {
     () => ({
       siteSettings,
       footerNavigation,
+      headerNavigation: seededHeaderNavigation,
       isSiteSettingsLoaded,
       isFooterNavigationLoaded,
       siteSettingsError,
@@ -372,6 +377,7 @@ export function CmsContentProvider({ children, initialData = null }) {
       missingCollectionKeys,
       missingPageSlugs,
       pagesBySlug,
+      seededHeaderNavigation,
       siteSettings,
       siteSettingsError
     ]
@@ -399,15 +405,17 @@ export function useCmsNavigation({ placement = 'footer', fallbackNavigation = EM
   const context = useContext(CmsContentContext);
   const normalizedPlacement = String(placement || '').trim().toLowerCase();
   const shouldUseFooterNavigation = normalizedPlacement === 'footer';
+  const seededNavigation = normalizedPlacement === 'header' ? context.headerNavigation : null;
+  const hasSeed = Array.isArray(seededNavigation);
   const [navigation, setNavigation] = useState(() =>
     shouldUseFooterNavigation
       ? normalizeNavigationGroups(context.footerNavigation, DEFAULT_FOOTER_NAVIGATION)
-      : normalizeNavigationGroups(fallbackNavigation, fallbackNavigation)
+      : normalizeNavigationGroups(seededNavigation, fallbackNavigation)
   );
-  const [isNavigationLoaded, setIsNavigationLoaded] = useState(shouldUseFooterNavigation);
+  const [isNavigationLoaded, setIsNavigationLoaded] = useState(shouldUseFooterNavigation || hasSeed);
   const [navigationError, setNavigationError] = useState(null);
   const [isFallbackActive, setIsFallbackActive] = useState(
-    shouldUseFooterNavigation ? context.isFooterNavigationFallbackActive : true
+    shouldUseFooterNavigation ? context.isFooterNavigationFallbackActive : !hasSeed
   );
 
   useEffect(() => {
@@ -436,10 +444,10 @@ export function useCmsNavigation({ placement = 'footer', fallbackNavigation = EM
     const controller = new AbortController();
     let active = true;
 
-    setNavigation(normalizeNavigationGroups(fallbackNavigation, fallbackNavigation));
-    setIsNavigationLoaded(false);
+    setNavigation(normalizeNavigationGroups(seededNavigation, fallbackNavigation));
+    setIsNavigationLoaded(hasSeed);
     setNavigationError(null);
-    setIsFallbackActive(true);
+    setIsFallbackActive(!hasSeed);
 
     cmsClient
       .getNavigation({ placement: normalizedPlacement, signal: controller.signal })
@@ -456,9 +464,7 @@ export function useCmsNavigation({ placement = 'footer', fallbackNavigation = EM
           return;
         }
         console.warn(`Failed to load CMS navigation for placement "${normalizedPlacement}".`, error);
-        setNavigation(normalizeNavigationGroups(fallbackNavigation, fallbackNavigation));
         setNavigationError(error);
-        setIsFallbackActive(true);
       })
       .finally(() => {
         if (!active) {
@@ -471,7 +477,7 @@ export function useCmsNavigation({ placement = 'footer', fallbackNavigation = EM
       active = false;
       controller.abort();
     };
-  }, [fallbackNavigation, normalizedPlacement, shouldUseFooterNavigation]);
+  }, [fallbackNavigation, hasSeed, normalizedPlacement, seededNavigation, shouldUseFooterNavigation]);
 
   return {
     navigation,

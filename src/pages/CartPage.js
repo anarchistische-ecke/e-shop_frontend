@@ -55,6 +55,7 @@ function CartPage() {
   const total = pricing ? moneyToNumber(pricing.finalTotal) : fallbackTotal;
   const activePromoCode = pricing?.promoCode || '';
   const isPromoCodeApplied = Boolean(pricing?.promoCodeApplied);
+  const isPromoCodeLimitReached = pricing?.promoCodeStatus === 'LIMIT_REACHED';
   const promoWasValidButNotChosen =
     activePromoCode &&
     pricing?.promoCodeStatus === 'VALID' &&
@@ -376,7 +377,9 @@ function CartPage() {
                         <span>
                           {isPromoCodeApplied
                             ? `Применён промокод ${activePromoCode}`
-                            : `Промокод ${activePromoCode} сохранён, но не выбран как лучшая скидка`}
+                            : isPromoCodeLimitReached
+                              ? `Лимит промокода ${activePromoCode} исчерпан`
+                              : `Промокод ${activePromoCode} сохранён, но не выбран как лучшая скидка`}
                         </span>
                         <Button type="button" variant="ghost" size="sm" className="!px-1 text-xs" onClick={handleRemovePromoCode} disabled={isPromoSubmitting}>
                           Удалить

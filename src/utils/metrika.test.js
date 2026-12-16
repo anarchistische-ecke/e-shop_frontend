@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildEcommerceProduct,
+  getAttributionSnapshot,
   sanitizeAnalyticsParams,
   trackProductList
 } from './metrika';
@@ -10,6 +11,23 @@ describe('metrika analytics helpers', () => {
   afterEach(() => {
     delete window.dataLayer;
     delete window.__cozyhomeMetrikaWarningShown;
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('preserves numeric Yandex IDs across navigation while filtering contact data', () => {
+    const metrikaClientId = '1786560123456789012';
+    const yclid = '12345678901234567890';
+    window.localStorage.setItem('cozyhome.analytics.metrikaClientId', metrikaClientId);
+    window.history.replaceState(null, '', `/catalog?yclid=${yclid}&utm_campaign=bedding&utm_term=%2B79990000000`);
+
+    expect(getAttributionSnapshot()).toMatchObject({ metrikaClientId, yclid, utm: { utm_campaign: 'bedding' } });
+    expect(getAttributionSnapshot().utm).not.toHaveProperty('utm_term');
+
+    window.history.replaceState(null, '', '/checkout');
+    expect(getAttributionSnapshot()).toMatchObject({ metrikaClientId, yclid });
+    expect(sanitizeAnalyticsParams({ phone: metrikaClientId, search_query: yclid })).toEqual({});
   });
 
   it('drops contact and credential-like values but keeps marketing dimensions', () => {

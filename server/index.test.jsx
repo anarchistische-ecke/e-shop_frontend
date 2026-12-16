@@ -133,6 +133,79 @@ const aboutPage = {
     }
   ]
 };
+const paymentPage = {
+  title: 'Оплата',
+  slug: 'payment',
+  path: '/info/payment',
+  summary: 'Способы оплаты заказов.',
+  sections: [
+    {
+      anchorId: 'payment-methods',
+      sectionType: 'rich_text',
+      title: 'Оплата заказа',
+      body: '<p>Оплата картой и при получении.</p>'
+    },
+    {
+      anchorId: 'payment-teaser',
+      sectionType: 'collection_teaser',
+      title: 'Подборка для покупателей',
+      storefrontCollectionKey: 'home-bestsellers'
+    },
+    {
+      anchorId: 'payment-rail',
+      sectionType: 'collection_rail',
+      title: 'Лента для покупателей',
+      storefrontCollectionKey: 'home-bestsellers'
+    },
+    {
+      anchorId: 'payment-products',
+      sectionType: 'product_reference_list',
+      title: 'Товары для оплаты',
+      items: [
+        {
+          referenceKind: 'product_slug',
+          referenceKey: 'satin-sand'
+        }
+      ]
+    },
+    {
+      anchorId: 'payment-more-products',
+      sectionType: 'product_reference_list',
+      title: 'Ещё товары для оплаты',
+      items: [
+        {
+          referenceKind: 'product_slug',
+          referenceKey: 'satin-sand'
+        }
+      ]
+    },
+    {
+      anchorId: 'payment-information',
+      sectionType: 'rich_text',
+      title: 'Полезная информация',
+      body: '<p>Подробности об оплате.</p>',
+      items: [
+        {
+          referenceKind: 'product',
+          referenceKey: 'prod-unrelated'
+        }
+      ]
+    }
+  ]
+};
+const productionPage = {
+  title: 'Производство',
+  slug: 'production',
+  path: '/info/production',
+  sections: [
+    {
+      anchorId: 'production-rail',
+      sectionType: 'collection_rail',
+      title: 'Коллекция производителя',
+      storefrontCollectionKey: 'production-rail'
+    }
+  ]
+};
 const siteSettings = {
   defaultOgImage: { url: 'https://cdn.example.com/default-og.jpg' }
 };
@@ -246,12 +319,24 @@ function createFetchMock() {
       return jsonResponse(aboutPage);
     }
 
+    if (pathname === '/content/pages/payment') {
+      return jsonResponse(paymentPage);
+    }
+
+    if (pathname === '/content/pages/production') {
+      return jsonResponse(productionPage);
+    }
+
     if (pathname === '/content/pages/home') {
       return jsonResponse(homePage);
     }
 
     if (pathname === '/content/collections/home-bestsellers') {
       return jsonResponse(homeBestsellersCollection);
+    }
+
+    if (pathname === '/content/collections/production-rail') {
+      return jsonResponse({ ...homeBestsellersCollection, key: 'production-rail' });
     }
 
     if (pathname === '/content/campaigns/active') {
@@ -274,10 +359,8 @@ function createFetchMock() {
     }
 
     if (
-      pathname === '/content/pages/payment' ||
       pathname === '/content/pages/delivery' ||
-      pathname === '/content/pages/bonuses' ||
-      pathname === '/content/pages/production'
+      pathname === '/content/pages/bonuses'
     ) {
       return notFoundResponse();
     }
@@ -427,6 +510,93 @@ describe('storefront SSR server', () => {
     expect(response.text).toContain('Весеннее обновление спальни');
   });
 
+  it('renders linked collections and product reference cards on a mapped CMS page', async () => {
+    const response = await request(app).get('/info/payment');
+
+    expect(response.status).toBe(200);
+    const productLink = 'href="/product/prod-satin-sand/satin-sand"';
+    for (const anchor of ['payment-products', 'payment-more-products', 'payment-teaser', 'payment-rail']) {
+      const section = response.text.split(`id="${anchor}"`)[1]?.split('</section>', 1)[0];
+      expect(section, anchor).toContain(productLink);
+    }
+
+    const calledUrls = fetch.mock.calls.map(([input]) => {
+      const targetUrl =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+          ? input.toString()
+          : input.url;
+      const parsed = new URL(targetUrl);
+      return {
+        pathname: parsed.pathname,
+        searchParams: parsed.searchParams
+      };
+    });
+
+    const cardRequests = calledUrls.filter(
+      ({ pathname }) => pathname === '/catalogue/cards'
+    );
+    expect(cardRequests).toHaveLength(1);
+    expect([...cardRequests[0].searchParams]).toEqual([['productKeys', 'satin-sand']]);
+
+    const collectionRequests = calledUrls.filter(
+      ({ pathname }) =>
+        pathname === '/content/collections/home-bestsellers'
+    );
+    expect(collectionRequests).toHaveLength(1);
+
+    const forbiddenPaths = new Set([
+      '/catalogue/listing',
+      '/products',
+      '/categories',
+      '/brands'
+    ]);
+    expect(
+      calledUrls.filter(({ pathname }) => forbiddenPaths.has(pathname))
+    ).toEqual([]);
+  });
+
+  it('fetches a linked collection when the page contains only a collection rail', async () => {
+    const response = await request(app).get('/info/production');
+
+    expect(response.status).toBe(200);
+    const rail = response.text.split('id="production-rail"')[1]?.split('</section>', 1)[0];
+    expect(rail).toContain('href="/product/prod-satin-sand/satin-sand"');
+    expect(fetch.mock.calls.filter(([url]) =>
+      new URL(url).pathname === '/content/collections/production-rail'
+    )).toHaveLength(1);
+  });
+
+  it('does not fetch product cards or collections for a rich-text-only mapped CMS page', async () => {
+    const response = await request(app).get('/about');
+
+    expect(response.status).toBe(200);
+
+    const calledUrls = fetch.mock.calls.map(([input]) => {
+      const targetUrl =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+          ? input.toString()
+          : input.url;
+      const parsed = new URL(targetUrl);
+      return {
+        pathname: parsed.pathname,
+        searchParams: parsed.searchParams
+      };
+    });
+
+    expect(
+      calledUrls.filter(({ pathname }) => pathname === '/catalogue/cards')
+    ).toEqual([]);
+    expect(
+      calledUrls.filter(({ pathname }) =>
+        pathname.startsWith('/content/collections/')
+      )
+    ).toEqual([]);
+  });
+
   it('renders an active campaign on its canonical SSR landing route', async () => {
     const response = await request(app).get('/promo/spring');
 
@@ -444,12 +614,47 @@ describe('storefront SSR server', () => {
       const response = await request(app).get('/');
       const cacheControl = response.headers['cache-control'];
 
+      expect(response.headers['x-cms-campaign-next-boundary']).toBe(springCampaign.activeTo);
       expect(cacheControl).toMatch(/^public, max-age=0, s-maxage=\d+$/);
       expect(Number(cacheControl.match(/s-maxage=(\d+)/)?.[1])).toBeLessThanOrEqual(30);
       expect(cacheControl).not.toContain('stale-while-revalidate');
     } finally {
       delete springCampaign.activeTo;
     }
+  });
+
+  it('limits home HTML caching to the next campaign boundary header when no campaign is active', async () => {
+    const boundary = new Date(Date.now() + 20_000).toISOString();
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input, init) => {
+      const url = new URL(
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      );
+      if (
+        url.pathname === '/content/campaigns/active' &&
+        url.searchParams.get('placement') === 'home_promo'
+      ) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CMS-Campaign-Next-Boundary': boundary
+          }
+        });
+      }
+      return originalFetch(input, init);
+    });
+
+    const response = await request(app).get('/');
+    const cacheControl = response.headers['cache-control'];
+
+    expect(response.status).toBe(200);
+    expect(response.headers['x-cms-campaign-next-boundary']).toBe(boundary);
+    expect(cacheControl).toMatch(/^public, max-age=0, s-maxage=\d+$/);
+    const sMaxAge = Number(cacheControl.match(/s-maxage=(\d+)/)?.[1]);
+    expect(sMaxAge).toBeGreaterThan(0);
+    expect(sMaxAge).toBeLessThanOrEqual(20);
+    expect(cacheControl).not.toContain('stale-while-revalidate');
   });
 
   it('keeps Directus preview tokens in an HttpOnly session cookie and never in rendered HTML', async () => {
@@ -548,6 +753,22 @@ describe('storefront SSR server', () => {
     expect(compressedBytes).toBeLessThan(150 * 1024);
     expect(response.text).not.toContain('"reviewCount"');
     expect(response.text).not.toContain('/products?');
+  });
+
+  it('redirects the subscription entry to the homepage anchor', async () => {
+    const subscription = await request(app).get('/subscribe');
+    expect(subscription.status).toBe(302);
+    expect(subscription.headers.location).toBe('/#newsletter');
+
+    const subscriptionHead = await request(app).head('/subscribe');
+    expect(subscriptionHead.status).toBe(302);
+    expect(subscriptionHead.headers.location).toBe('/#newsletter');
+
+    for (const action of ['confirm', 'unsubscribe']) {
+      const response = await request(app).get(`/subscribe/${action}`);
+      expect(response.status).toBe(200);
+      expect(response.text).toContain('<div id="root">');
+    }
   });
 
   it('redirects www and legacy /home routes to the root-path storefront', async () => {

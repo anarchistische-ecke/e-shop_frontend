@@ -1,7 +1,8 @@
-import { getCategories, getProducts } from '../src/api/index.js';
+import { getCategories, getCmsEditorialIndexPaths, getProducts } from '../src/api/index.js';
 import { legalTokens } from '../src/data/legal/constants.js';
 import { readEnv } from '../src/config/runtime.js';
 import { buildProductPath } from '../src/utils/url.js';
+import { encodeEditorialPath, resolveEditorialPath } from '../src/ssr/routeConfig.js';
 
 const DEFAULT_CACHE_TTL_MS = 0;
 const TRACKING_CLEAN_PARAMS = [
@@ -78,9 +79,30 @@ function buildAbsoluteUrl(path, origin) {
   return `${normalizeOrigin(origin)}${normalizePath(path)}`;
 }
 
-export function buildSitemapEntries({ products = [], categories = [], origin = legalTokens.SITE_URL } = {}) {
+function addEditorialUrls(urls, paths, origin) {
+  const canonicalOrigin = normalizeOrigin(origin);
+  for (const path of Array.isArray(paths) ? paths : []) {
+    if (typeof path === 'string' && resolveEditorialPath(path) === path) {
+      urls.add(`${canonicalOrigin}${encodeEditorialPath(path)}`);
+    }
+  }
+}
+
+function sortSitemapEntries(urls) {
+  return Array.from(urls)
+    .sort((left, right) => left.localeCompare(right))
+    .map((loc) => ({ loc }));
+}
+
+export function buildSitemapEntries({
+  products = [],
+  categories = [],
+  editorialPaths = [],
+  origin = legalTokens.SITE_URL
+} = {}) {
   const urls = new Set();
   CORE_PUBLIC_PATHS.forEach((path) => urls.add(buildAbsoluteUrl(path, origin)));
+  addEditorialUrls(urls, editorialPaths, origin);
 
   (Array.isArray(categories) ? categories : [])
     .filter((category) => category && category.isActive !== false)
@@ -100,9 +122,7 @@ export function buildSitemapEntries({ products = [], categories = [], origin = l
       }
     });
 
-  return Array.from(urls)
-    .sort((left, right) => left.localeCompare(right))
-    .map((loc) => ({ loc }));
+  return sortSitemapEntries(urls);
 }
 
 export function renderSitemapXml(entries = []) {
@@ -137,7 +157,7 @@ export function buildRobotsTxt({ origin = legalTokens.SITE_URL } = {}) {
   ].join('\n');
 }
 
-async function loadSitemapEntries(origin) {
+async function loadCatalogueEntries(origin) {
   const [productsResult, categoriesResult] = await Promise.allSettled([
     getProducts(),
     getCategories()
@@ -153,27 +173,33 @@ async function loadSitemapEntries(origin) {
 export function createSeoAssetsHandlers({ origin = legalTokens.SITE_URL } = {}) {
   const canonicalOrigin = normalizeOrigin(origin);
   const ttlMs = parsePositiveNumber(readEnv('SEO_ASSET_CACHE_TTL_MS'), DEFAULT_CACHE_TTL_MS);
-  let sitemapCache = null;
+  let catalogueCache = null;
 
-  async function getSitemapXml() {
+  async function getCatalogueEntries() {
     const now = Date.now();
-    if (ttlMs > 0 && sitemapCache && sitemapCache.expiresAt > now) {
-      return sitemapCache.xml;
+    if (catalogueCache && catalogueCache.expiresAt > now) {
+      return catalogueCache.entries;
     }
 
     try {
-      const entries = await loadSitemapEntries(canonicalOrigin);
-      const xml = renderSitemapXml(entries);
-      sitemapCache = ttlMs > 0
-        ? { xml, expiresAt: now + ttlMs }
+      const entries = await loadCatalogueEntries(canonicalOrigin);
+      catalogueCache = ttlMs > 0
+        ? { entries, expiresAt: now + ttlMs }
         : null;
-      return xml;
-    } catch (error) {
-      if (sitemapCache?.xml) {
-        return sitemapCache.xml;
-      }
-      return renderSitemapXml(buildSitemapEntries({ origin: canonicalOrigin }));
+      return entries;
+    } catch {
+      return catalogueCache?.entries ?? buildSitemapEntries({ origin: canonicalOrigin });
     }
+  }
+
+  async function getSitemapXml() {
+    const [catalogueEntries, editorialPaths] = await Promise.all([
+      getCatalogueEntries(),
+      getCmsEditorialIndexPaths({ signal: AbortSignal.timeout(6000) }).catch(() => [])
+    ]);
+    const urls = new Set(catalogueEntries.map(({ loc }) => loc));
+    addEditorialUrls(urls, editorialPaths, canonicalOrigin);
+    return renderSitemapXml(sortSitemapEntries(urls));
   }
 
   async function sitemapHandler(_req, res, next) {

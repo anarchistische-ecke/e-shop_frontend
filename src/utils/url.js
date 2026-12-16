@@ -1,6 +1,13 @@
 import { getRuntimeConfig, readEnv } from '../config/runtime.js';
 
 const APP_ROOT_PATH = '/';
+export const CMS_PREVIEW_MEDIA_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CMS_PREVIEW_MEDIA_PATH = /^\/__cms-preview\/media\/([^/?#]+)$/;
+
+export function isCmsPreviewMediaPath(value = '') {
+  const match = CMS_PREVIEW_MEDIA_PATH.exec(String(value));
+  return Boolean(match && CMS_PREVIEW_MEDIA_ID.test(match[1]));
+}
 
 function isAbsoluteHttpUrl(value = '') {
   return /^https?:\/\//i.test(String(value).trim());

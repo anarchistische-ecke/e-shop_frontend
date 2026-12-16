@@ -260,9 +260,12 @@ function ManagerPaymentLinkPage() {
       setCustomerPhone('');
       setCustomerAddress('');
       setLinkAttempt({ cartId: '', signature: '', key: '' });
+      const emailFailed = Boolean(sendEmail) && response?.emailSent !== true;
       setStatus({
-        type: copyAfter && !copied ? 'warning' : 'success',
-        message: sendEmail
+        type: emailFailed || (copyAfter && !copied) ? 'warning' : 'success',
+        message: emailFailed
+          ? 'Ссылка создана, но письмо не отправлено. Скопируйте ссылку и передайте её клиенту.'
+          : sendEmail
           ? 'Ссылка создана и отправлена клиенту. Для следующего клиента открыта новая корзина.'
           : copyAfter && copied
           ? 'Ссылка создана и скопирована. Для следующего клиента открыта новая корзина.'

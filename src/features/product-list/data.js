@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { getBrands, getCategories, getCatalogueListing } from '../../api';
 import { readEnv } from '../../config/runtime.js';
+import { useRenderContext } from '../../ssr/RenderContext';
 
 let cachedDirectoryData = null;
 let cachedDirectoryError = null;
@@ -71,8 +72,7 @@ function primeProductDirectoryData(data) {
   return normalized;
 }
 
-function createDirectoryState(initialData = null) {
-  const seededData = normalizeDirectoryData(initialData) || cachedDirectoryData;
+function createDirectoryState(seededData = null, initialError = null) {
   return {
     categories: seededData?.categories || [],
     brands: seededData?.brands || [],
@@ -80,7 +80,7 @@ function createDirectoryState(initialData = null) {
     listing: seededData?.listing || null,
     compact: Boolean(seededData?.compact),
     loading: !seededData,
-    error: cachedDirectoryError
+    error: initialError
   };
 }
 
@@ -131,15 +131,23 @@ export function loadProductDirectoryData({ force = false } = {}) {
 }
 
 function useStandaloneDirectoryState({ enabled = true, initialData = null } = {}) {
-  const seededData = useMemo(() => {
-    return normalizeDirectoryData(initialData) || cachedDirectoryData;
-  }, [initialData]);
+  const renderContext = useRenderContext();
+  const allowBrowserCache = typeof window !== 'undefined'
+    && renderContext?.target !== 'server';
 
-  if (seededData && !cachedDirectoryData) {
+  const seededData = useMemo(() => {
+    return normalizeDirectoryData(initialData)
+      || (allowBrowserCache ? cachedDirectoryData : null);
+  }, [initialData, allowBrowserCache]);
+
+  if (allowBrowserCache && seededData && !cachedDirectoryData) {
     primeProductDirectoryData(seededData);
   }
 
-  const [state, setState] = useState(() => createDirectoryState(seededData));
+  const [state, setState] = useState(() => createDirectoryState(
+    seededData,
+    allowBrowserCache ? cachedDirectoryError : null
+  ));
 
   const refresh = useCallback((options = {}) => {
     return loadProductDirectoryData(options)

@@ -2,6 +2,8 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import ResponsiveImage from './ResponsiveImage';
+import CmsImage from '../cms/CmsImage.js';
+import { resolveImageUrl } from '../../utils/product.js';
 
 function render(ui) {
   const container = document.createElement('div');
@@ -33,6 +35,39 @@ describe('ResponsiveImage', () => {
 
   afterEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = originalActEnvironment;
+  });
+
+  it('keeps private CMS preview media root-relative under a production image base', () => {
+    const privateId = '123e4567-e89b-12d3-a456-426614174000';
+    const privateDesktop = `/__cms-preview/media/${privateId}`;
+    const privateMobile = `/__cms-preview/media/123e4567-e89b-12d3-a456-426614174001`;
+    const publicRelative = 'product/public-image.jpg';
+    vi.stubEnv('REACT_APP_IMAGE_BASE', 'https://storage.example.test/media');
+    let view;
+    try {
+      view = render(
+        <CmsImage
+          media={{ url: privateDesktop, width: 1200, alt: 'Private preview' }}
+          mobileMedia={{ url: privateMobile, width: 600, alt: 'Private preview mobile' }}
+          alt="Private preview"
+        />
+      );
+      const img = view.container.querySelector('img');
+      expect(img).not.toBeNull();
+      expect(img.getAttribute('src')).toBe(privateDesktop);
+      expect(img.getAttribute('srcset')).toBeNull();
+      expect(view.container.querySelector('picture source')?.getAttribute('srcset')).toBe(privateMobile);
+      expect(resolveImageUrl(publicRelative)).toBe(`https://storage.example.test/media/${publicRelative}`);
+      expect(resolveImageUrl('/__cms-preview/media/123e4567-e89b-12d3-a456-42661417400')).toBe(
+        'https://storage.example.test/media/__cms-preview/media/123e4567-e89b-12d3-a456-42661417400'
+      );
+      expect(resolveImageUrl(`${privateDesktop}?v=1`)).toBe(
+        `https://storage.example.test/media/__cms-preview/media/${privateId}?v=1`
+      );
+    } finally {
+      view?.unmount();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('renders modern format sources, fallback srcset, and priority attributes', () => {

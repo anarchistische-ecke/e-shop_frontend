@@ -1,3 +1,5 @@
+import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { vi } from 'vitest';
 
 vi.mock('../../api', () => ({
@@ -7,16 +9,60 @@ vi.mock('../../api', () => ({
 }));
 
 import { getBrands, getCategories, getCatalogueListing } from '../../api';
+import { RenderContextProvider } from '../../ssr/RenderContext';
 import {
   __resetProductDirectoryCacheForTests,
-  loadProductDirectoryData
+  CatalogueDataProvider,
+  loadProductDirectoryData,
+  useProductDirectoryData
 } from './data';
+
+function DirectoryProbe() {
+  const { categories, loading } = useProductDirectoryData();
+  return <div data-loading={String(loading)}>{categories.map(category => category.name).join(', ')}</div>;
+}
+
+function renderDirectory(initialData) {
+  return renderToString(
+    <RenderContextProvider value={{ target: 'server', routeRenderMode: 'ssr' }}>
+      <CatalogueDataProvider initialData={initialData}>
+        <DirectoryProbe />
+      </CatalogueDataProvider>
+    </RenderContextProvider>
+  );
+}
 
 describe('product directory data', () => {
   beforeEach(() => {
     __resetProductDirectoryCacheForTests();
     vi.clearAllMocks();
     vi.useRealTimers();
+  });
+
+  it('keeps one SSR request’s seeded directory out of the next unseeded render', () => {
+    const seeded = renderDirectory({ categories: [{ id: 'cat-ssr', name: 'First SSR category' }] });
+    expect(seeded).toContain('First SSR category');
+    expect(seeded).toContain('data-loading="false"');
+
+    const unseeded = renderDirectory();
+    expect(unseeded).not.toContain('First SSR category');
+    expect(unseeded).toContain('data-loading="true"');
+    expect(getCategories).not.toHaveBeenCalled();
+  });
+
+  it('isolates SSR from an already populated browser directory cache', async () => {
+    getCategories.mockResolvedValue([{ id: 'cat-browser', name: 'Browser category' }]);
+    getBrands.mockResolvedValue([]);
+    getCatalogueListing.mockResolvedValue({ items: [] });
+    const browserDirectory = await loadProductDirectoryData();
+
+    expect(renderDirectory()).not.toContain('Browser category');
+    const seeded = renderDirectory({ categories: [{ id: 'cat-ssr', name: 'Different SSR category' }] });
+    expect(seeded).toContain('Different SSR category');
+    expect(seeded).not.toContain('Browser category');
+
+    expect(await loadProductDirectoryData()).toBe(browserDirectory);
+    expect(getCategories).toHaveBeenCalledTimes(1);
   });
 
   it('reuses the shared directory request and cache across calls', async () => {

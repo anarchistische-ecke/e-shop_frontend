@@ -1,7 +1,7 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import Home from '../pages/Home';
-import NotFound from '../pages/NotFound';
+import EditorialPage from '../pages/EditorialPage';
 import {
   getAllStorefrontRouteConfigs,
   notFoundRouteConfig,
@@ -58,6 +58,14 @@ function CsrRoute(routeElement, options = {}) {
   );
 }
 
+function SubscribeRoute() {
+  useEffect(() => {
+    window.location.replace('/#newsletter');
+  }, []);
+
+  return null;
+}
+
 const routeRenderers = {
   home: () => <Home />,
   'cms-preview': () => CsrRoute(<CmsPreviewPage />),
@@ -71,7 +79,7 @@ const routeRenderers = {
   login: () => CsrRoute(<LoginPage />),
   account: () => CsrRoute(<AccountPage />),
   favorites: () => CsrRoute(<FavoritesPage />),
-  subscribe: () => <Navigate to="/#newsletter" replace />,
+  subscribe: () => <SubscribeRoute />,
   'subscribe-confirm': () => CsrRoute(<SubscriptionActionPage mode="confirm" />),
   'subscribe-unsubscribe': () => CsrRoute(<SubscriptionActionPage mode="unsubscribe" />),
   about: () => CsrRoute(<AboutPage />),
@@ -91,7 +99,7 @@ const routeRenderers = {
   'manager-login': () => CsrRoute(<ManagerLoginPage />, { isStandaloneRoute: true }),
   'manager-payment-link': () => CsrRoute(<ManagerPaymentLinkPage />),
   'legacy-admin-redirect': () => <Navigate to="/manager/login" replace />,
-  'not-found': () => <NotFound />
+  'not-found': () => <EditorialPage />
 };
 
 export const storefrontRoutes = storefrontRouteConfig.map((route) => ({

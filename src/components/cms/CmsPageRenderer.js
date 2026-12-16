@@ -20,7 +20,8 @@ function CmsPageRenderer({ page }) {
   const shareImage = page?.seoImage?.url || siteSettings?.defaultOgImage?.url || '';
   const isHomeTemplate = page?.template === 'home' || page?.slug === 'home' || page?.path === '/';
   const pageTitle = page?.seoTitle || page?.title || '';
-  const pageDescription = page?.seoDescription || page?.summary || '';
+  const pageDescription =
+    page?.seoDescription || page?.summary || siteSettings?.defaultSeoDescription || '';
   const breadcrumbs = buildBreadcrumbJsonLd(
     isHomeTemplate
       ? []
