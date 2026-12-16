@@ -1,9 +1,12 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import NotificationBanner from './NotificationBanner';
 import { CartContext } from '../contexts/CartContext';
 import { WishlistContext } from '../contexts/WishlistContext';
 import ResponsiveImage from './media/ResponsiveImage';
+import QuickViewSheet from './commerce/QuickViewSheet';
+import { getProduct } from '../api';
+import { getCustomerSafeErrorMessage } from '../utils/customerErrors';
 import { Button } from './ui';
 import { HeartIcon } from './header/icons';
 import {
@@ -11,6 +14,7 @@ import {
   getProductPrice,
   moneyToNumber,
   normalizeProductImages,
+  toArray
 } from '../utils/product';
 import { buildProductPath } from '../utils/url';
 import { trackProductClick } from '../utils/metrika';
@@ -244,22 +248,12 @@ function ProductCard({
 
         {isAvailable && (onQuickView || showAddToCart) ? (
           <div className="mt-auto pt-1">
-            {onQuickView ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="w-full !min-h-11 border-primary/30 !px-2 text-xs text-primary shadow-none hover:bg-primary/5 sm:hidden"
-                onClick={() => onQuickView(product)}
-              >
-                Быстрый просмотр
-              </Button>
-            ) : null}
-            {showAddToCart ? (
-              <div className={onQuickView ? 'hidden sm:block' : ''}>
-                <AddToCartButton product={product} variantId={primaryVariant?.id} />
-              </div>
-            ) : null}
+            <ProductCardPurchaseActions
+              key={product.id}
+              product={product}
+              onQuickView={onQuickView}
+              showAddToCart={showAddToCart}
+            />
           </div>
         ) : null}
       </div>
@@ -267,47 +261,106 @@ function ProductCard({
   );
 }
 
-function AddToCartButton({ product, variantId }) {
+function ProductCardPurchaseActions({ product, onQuickView, showAddToCart }) {
   const { addItem } = useContext(CartContext);
   const [status, setStatus] = useState(null);
-  const [isAdding, setIsAdding] = useState(false);
+  const [isWorking, setIsWorking] = useState(false);
+  const [selectionProduct, setSelectionProduct] = useState(null);
+  const pending = useRef(false);
 
-  useEffect(() => {
-    setStatus(null);
-    setIsAdding(false);
-  }, [product?.id, variantId]);
+  useEffect(() => () => {
+    pending.current = false;
+  }, []);
 
-  const handleClick = async (event) => {
-    event.preventDefault();
-    if (isAdding) {
-      return;
-    }
+  const resolvePurchaseAction = async (quickViewOnly = false) => {
+    if (pending.current) return;
+    pending.current = true;
     setStatus(null);
-    setIsAdding(true);
+    setIsWorking(true);
     try {
-      const result = await addItem(product, variantId, 1);
-      if (result?.ok === false) {
+      const hasVariantData = toArray(product.variants).some((variant) => variant?.id);
+      const detail = hasVariantData ? product : await getProduct(product.id);
+      if (!pending.current) return;
+      const variants = detail?.isActive === false
+        ? []
+        : toArray(detail?.variants).filter((variant) => variant?.id && variant.isActive !== false);
+      const available = variants.filter((variant) => {
+        const stock = Number(variant.stock ?? variant.stockQuantity ?? 0);
+        return Number.isFinite(stock) && stock > 0;
+      });
+
+      if (!available.length && (!quickViewOnly || !variants.length)) {
+        setStatus({ type: 'error', message: 'Товар временно недоступен.' });
+        return;
+      }
+
+      const resolvedProduct = { ...detail, variants };
+      if (quickViewOnly || available.length > 1) {
+        if (onQuickView) onQuickView(resolvedProduct);
+        else setSelectionProduct(resolvedProduct);
+        return;
+      }
+
+      const result = await addItem(resolvedProduct, available[0].id, 1);
+      if (pending.current && result?.ok === false) {
         setStatus(result.notification);
       }
+    } catch (error) {
+      if (pending.current) {
+        setStatus({
+          type: 'error',
+          message: getCustomerSafeErrorMessage(error, {
+            context: 'addToCart',
+            fallbackMessage: 'Не удалось загрузить варианты товара. Попробуйте ещё раз.'
+          })
+        });
+      }
     } finally {
-      setIsAdding(false);
+      if (pending.current) {
+        pending.current = false;
+        setIsWorking(false);
+      }
     }
   };
 
+  const buttonClass = 'w-full !min-h-11 border-primary/30 !px-2 text-xs text-primary shadow-none hover:bg-primary/5';
   return (
     <div className="w-full">
-      <Button
-        size="sm"
-        variant="secondary"
-        className="w-full !min-h-11 border-primary/30 !px-2 text-xs text-primary shadow-none hover:bg-primary/5"
-        onClick={handleClick}
-        disabled={isAdding}
-      >
-        <span>
-          {isAdding ? 'Добавляем…' : 'В корзину'}
-        </span>
-      </Button>
+      {onQuickView ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className={`${buttonClass} sm:hidden`}
+          onClick={() => resolvePurchaseAction(true)}
+          disabled={isWorking}
+        >
+          Быстрый просмотр
+        </Button>
+      ) : null}
+      {showAddToCart ? (
+        <div className={onQuickView ? 'hidden sm:block' : ''}>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className={buttonClass}
+            onClick={() => resolvePurchaseAction()}
+            disabled={isWorking}
+          >
+            {isWorking ? 'Подождите…' : 'В корзину'}
+          </Button>
+        </div>
+      ) : null}
       {status ? <NotificationBanner notification={status} compact className="mt-2 sm:max-w-[240px]" /> : null}
+      {selectionProduct ? (
+        <QuickViewSheet
+          open
+          product={selectionProduct}
+          title="Выберите вариант"
+          onClose={() => setSelectionProduct(null)}
+        />
+      ) : null}
     </div>
   );
 }

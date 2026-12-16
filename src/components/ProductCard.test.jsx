@@ -4,6 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import ProductCard from './ProductCard';
 import { WishlistContext } from '../contexts/WishlistContext';
+import { CartContext } from '../contexts/CartContext';
+import { getProduct } from '../api';
+import QuickViewSheet from './commerce/QuickViewSheet';
+
+vi.mock('../api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getProduct: vi.fn()
+}));
+vi.mock('./commerce/QuickViewSheet', () => ({
+  default: vi.fn(() => null)
+}));
 
 const baseProduct = {
   id: 'product-1',
@@ -21,7 +32,15 @@ const baseProduct = {
   images: []
 };
 
-function renderCard(product) {
+const compactProduct = {
+  id: 'compact-1',
+  slug: 'compact-cassette',
+  name: 'COMPACT — подушка',
+  stock: 12,
+  images: []
+};
+
+function renderCard(product, { onQuickView, addItem = vi.fn(async () => ({ ok: true })) } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -32,7 +51,9 @@ function renderCard(product) {
         <WishlistContext.Provider
           value={{ isWishlisted: () => false, toggle: vi.fn() }}
         >
-          <ProductCard product={product} showAddToCart={false} />
+          <CartContext.Provider value={{ addItem }}>
+            <ProductCard product={product} onQuickView={onQuickView} />
+          </CartContext.Provider>
         </WishlistContext.Provider>
       </MemoryRouter>
     );
@@ -40,6 +61,7 @@ function renderCard(product) {
 
   return {
     container,
+    addItem,
     unmount() {
       act(() => root.unmount());
       container.remove();
@@ -53,6 +75,7 @@ describe('ProductCard', () => {
   beforeEach(() => {
     originalActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.resetAllMocks();
   });
 
   afterEach(() => {
@@ -78,6 +101,123 @@ describe('ProductCard', () => {
 
     expect(view.container.querySelector('[aria-label^="Показать изображение"]')).toBeNull();
     expect([...view.container.querySelectorAll('p')].map((element) => element.textContent)).toContain('Хлопок');
+    view.unmount();
+  });
+  it('compact single purchasable variant adds after one lookup', async () => {
+    getProduct.mockResolvedValueOnce({
+      ...compactProduct,
+      variants: [{ id: 'v-single', stock: 4 }]
+    });
+    const view = renderCard(compactProduct);
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('В корзину'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    expect(getProduct).toHaveBeenCalledTimes(1);
+    expect(getProduct).toHaveBeenCalledWith('compact-1');
+    expect(view.addItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'compact-1' }), 'v-single', 1);
+    view.unmount();
+  });
+
+  it('compact multiple variants open selection sheet and do not add', async () => {
+    getProduct.mockResolvedValueOnce({
+      ...compactProduct,
+      variants: [
+        { id: 'v-small', stock: 3 },
+        { id: 'v-large', stock: 5 }
+      ]
+    });
+    const view = renderCard(compactProduct);
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('В корзину'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    expect(getProduct).toHaveBeenCalledTimes(1);
+    expect(view.addItem).not.toHaveBeenCalled();
+    expect(QuickViewSheet.mock.calls[0]?.[0]?.product?.variants.map(({ id }) => id))
+      .toEqual(['v-small', 'v-large']);
+    view.unmount();
+  });
+
+  it('compact stale aggregate stock with all unavailable shows message and does not add', async () => {
+    getProduct.mockResolvedValueOnce({
+      ...compactProduct,
+      variants: [
+        { id: 'v-off', stock: 0 },
+        { id: 'v-inactive', stock: 3, isActive: false }
+      ]
+    });
+    const view = renderCard(compactProduct);
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('В корзину'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    expect(view.addItem).not.toHaveBeenCalled();
+    expect(view.container.textContent).toContain('Товар временно недоступен');
+    view.unmount();
+  });
+
+  it('full card with known single variant bypasses fetch', async () => {
+    const view = renderCard(baseProduct);
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('В корзину'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    expect(getProduct).not.toHaveBeenCalled();
+    expect(view.addItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'product-1' }), 'variant-1', 1);
+    view.unmount();
+  });
+
+  it('stock-only compact quick view fetches detail and delivers real variant ids without adding', async () => {
+    getProduct.mockResolvedValueOnce({
+      ...compactProduct,
+      variants: [
+        { id: 'v-real-1', stock: 2 },
+        { id: 'v-real-2', stock: 5 }
+      ]
+    });
+    const onQuickView = vi.fn();
+    const view = renderCard(compactProduct, { onQuickView });
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('Быстрый просмотр'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    expect(getProduct).toHaveBeenCalledWith('compact-1');
+    expect(onQuickView).toHaveBeenCalledTimes(1);
+    expect(onQuickView.mock.calls[0]?.[0]?.variants.map(({ id }) => id)).toEqual(['v-real-1', 'v-real-2']);
+    expect(view.addItem).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('lazy detail failure shows inline alert, retryable, and never adds undefined variant', async () => {
+    getProduct.mockRejectedValueOnce(new Error('Network error'));
+    const view = renderCard(compactProduct);
+    const button = [...view.container.querySelectorAll('button')].find((el) => el.textContent.includes('В корзину'));
+
+    await act(async () => {
+      button.click();
+    });
+
+    const alert = view.container.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert.textContent.trim().length).toBeGreaterThan(0);
+    expect(view.addItem).not.toHaveBeenCalled();
+
+    expect(button.disabled).toBe(false);
+    getProduct.mockResolvedValueOnce({ ...compactProduct, variants: [{ id: 'v-after-retry', stock: 1 }] });
+    await act(async () => { button.click(); });
+    expect(view.container.querySelector('[role="alert"]')).toBeNull();
+    expect(view.addItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'compact-1' }), 'v-after-retry', 1);
     view.unmount();
   });
 });
