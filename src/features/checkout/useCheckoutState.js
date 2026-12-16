@@ -575,7 +575,12 @@ export function useCheckoutState() {
           message: 'Исправьте отмеченные поля и попробуйте снова.'
         }));
         setSafeRetryState(null);
-      } else if (isApiRequestError(err) && err.details?.code === 'CHECKOUT_CART_CHANGED') {
+      } else if (
+        isApiRequestError(err) &&
+        (err.details?.code === 'CHECKOUT_CART_CHANGED' ||
+          err.details?.code === 'CHECKOUT_PROMO_LIMIT_REACHED')
+      ) {
+        const isPromoLimitReached = err.details?.code === 'CHECKOUT_PROMO_LIMIT_REACHED';
         const updatedPricing = await refreshPricing();
         if (updatedPricing) {
           setAttempt(createInitialAttempt());
@@ -586,10 +591,12 @@ export function useCheckoutState() {
         }
         setStatus(createNotification({
           type: 'warning',
-          title: 'Корзина изменилась',
-          message: updatedPricing
-            ? 'Проверьте товары и сумму заказа, затем снова перейдите к оплате.'
-            : 'Обновите корзину перед оплатой.'
+          title: isPromoLimitReached ? 'Лимит промокода исчерпан' : 'Корзина изменилась',
+          message: isPromoLimitReached
+            ? 'Вернитесь в корзину, чтобы удалить промокод и проверить сумму заказа.'
+            : updatedPricing
+              ? 'Проверьте товары и сумму заказа, затем снова перейдите к оплате.'
+              : 'Обновите корзину перед оплатой.'
         }));
       } else if (isApiRequestError(err) && err.status === 409) {
         setActiveStep(CHECKOUT_STEPS.length - 1);

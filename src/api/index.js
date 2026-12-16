@@ -579,6 +579,20 @@ export async function getCmsPage(slug, { preview = false, signal } = {}) {
   return request(`${path}/${encodeURIComponent(slug)}`, { signal, cache: 'no-store' });
 }
 
+export async function getCmsEditorialPage(path, { signal } = {}) {
+  const page = await request(`/content/editorial-page?path=${encodeURIComponent(path)}`, {
+    signal,
+    cache: 'no-store',
+    redirect: 'error'
+  });
+  if (page?.path !== path) throw new Error('Editorial page response does not match the requested path');
+  return page;
+}
+
+export async function getCmsEditorialIndexPaths({ signal } = {}) {
+  return request('/content/editorial-index-paths', { signal, cache: 'no-store', redirect: 'error' });
+}
+
 export async function getCmsCollection(key, { preview = false, signal } = {}) {
   if (!key) {
     throw new Error('CMS collection key is required');
@@ -587,14 +601,15 @@ export async function getCmsCollection(key, { preview = false, signal } = {}) {
   return request(`${path}/${encodeURIComponent(key)}`, { signal, cache: 'no-store' });
 }
 
-export async function getCmsCampaigns({ placement = '', limit = 2, signal } = {}) {
+export async function getCmsCampaigns({ placement = '', limit = 2, signal, includeResponseMetadata = false } = {}) {
   const query = new URLSearchParams();
   if (placement) query.append('placement', placement);
   if (limit) query.append('limit', String(limit));
   const qs = query.toString();
   return request(`/content/campaigns/active${qs ? `?${qs}` : ''}`, {
     signal,
-    cache: 'no-store'
+    cache: 'no-store',
+    includeResponseMetadata
   });
 }
 

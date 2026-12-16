@@ -8,7 +8,7 @@ import Home from '../pages/Home';
 import CampaignLandingPage from '../pages/CampaignLandingPage';
 import CmsPreviewPage from '../pages/CmsPreviewPage';
 import LegalInfoPage from '../pages/LegalInfoPage';
-import NotFound from '../pages/NotFound';
+import EditorialPage from '../pages/EditorialPage';
 import PaymentInfoPage from '../pages/PaymentInfoPage';
 import ProductPage from '../pages/ProductPage';
 import ProductionInfoPage from '../pages/ProductionInfoPage';
@@ -81,7 +81,7 @@ const routeRenderers = {
   'manager-login': () => RouteBoundary(<ManagerLoginPage />, { isStandaloneRoute: true }),
   'manager-payment-link': () => <RouteFallback />,
   'legacy-admin-redirect': () => <Navigate to="/manager/login" replace />,
-  'not-found': () => <NotFound />
+  'not-found': () => <EditorialPage />
 };
 
 export const storefrontRoutes = storefrontRouteConfig.map((route) => ({

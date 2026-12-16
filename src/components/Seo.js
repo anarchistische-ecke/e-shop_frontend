@@ -1,6 +1,7 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { legalTokens } from '../data/legal/constants';
+import { useCmsSiteSettings } from '../contexts/CmsContentContext';
 import { pruneStructuredData } from '../seo/schema';
 import { getCanonicalUrl } from '../utils/url';
 
@@ -13,9 +14,10 @@ function normalizeText(value, fallback = '') {
   return typeof value === 'string' && value.trim() ? value.trim() : fallback;
 }
 
-function buildTitle(title) {
+function buildTitle(title, titleSuffix) {
   const pageTitle = normalizeText(title);
-  return pageTitle ? `${pageTitle} | ${legalTokens.SITE_NAME}` : legalTokens.SITE_NAME;
+  const suffix = normalizeText(titleSuffix, legalTokens.SITE_NAME);
+  return pageTitle ? `${pageTitle} | ${suffix}` : suffix;
 }
 
 function escapeJsonLdString(value) {
@@ -63,7 +65,7 @@ function buildJsonLdNodes(jsonLd) {
 
 function Seo({
   title = '',
-  description = DEFAULT_DESCRIPTION,
+  description = '',
   canonicalPath = '/',
   image = '',
   imageAlt = '',
@@ -71,10 +73,23 @@ function Seo({
   robots = DEFAULT_ROBOTS,
   jsonLd = null
 }) {
-  const pageTitle = buildTitle(title);
-  const pageDescription = normalizeText(description, DEFAULT_DESCRIPTION);
+  const { siteSettings, isFallbackActive } = useCmsSiteSettings();
+  const pageTitle = buildTitle(title, siteSettings?.defaultSeoTitleSuffix);
+  const siteName = normalizeText(siteSettings?.siteName, legalTokens.SITE_NAME);
+  const configuredDescription = isFallbackActive
+    ? ''
+    : normalizeText(siteSettings?.defaultSeoDescription);
+  const pageDescription = normalizeText(
+    description,
+    configuredDescription || DEFAULT_DESCRIPTION
+  );
   const canonicalUrl = getCanonicalUrl(canonicalPath, { origin: legalTokens.SITE_URL });
-  const imageUrl = normalizeImageUrl(image);
+  const explicitImageUrl = normalizeImageUrl(image);
+  const fallbackImage = isFallbackActive ? null : siteSettings?.defaultOgImage;
+  const imageUrl = explicitImageUrl || normalizeImageUrl(fallbackImage?.url);
+  const resolvedImageAlt = explicitImageUrl
+    ? normalizeText(imageAlt)
+    : normalizeText(fallbackImage?.alt);
   const twitterCard = imageUrl ? 'summary_large_image' : 'summary';
 
   return (
@@ -82,7 +97,7 @@ function Seo({
       <title>{pageTitle}</title>
       <meta name="description" content={pageDescription} />
       <meta name="robots" content={normalizeText(robots, DEFAULT_ROBOTS)} />
-      <meta property="og:site_name" content={legalTokens.SITE_NAME} />
+      <meta property="og:site_name" content={siteName} />
       <meta property="og:locale" content="ru_RU" />
       <meta property="og:title" content={pageTitle} />
       <meta property="og:description" content={pageDescription} />
@@ -92,9 +107,9 @@ function Seo({
       <meta name="twitter:title" content={pageTitle} />
       <meta name="twitter:description" content={pageDescription} />
       {imageUrl ? <meta property="og:image" content={imageUrl} /> : null}
-      {imageUrl && normalizeText(imageAlt) ? <meta property="og:image:alt" content={normalizeText(imageAlt)} /> : null}
+      {imageUrl && resolvedImageAlt ? <meta property="og:image:alt" content={resolvedImageAlt} /> : null}
       {imageUrl ? <meta name="twitter:image" content={imageUrl} /> : null}
-      {imageUrl && normalizeText(imageAlt) ? <meta name="twitter:image:alt" content={normalizeText(imageAlt)} /> : null}
+      {imageUrl && resolvedImageAlt ? <meta name="twitter:image:alt" content={resolvedImageAlt} /> : null}
       {canonicalUrl ? <link rel="canonical" href={canonicalUrl} /> : null}
       {buildJsonLdNodes(jsonLd)}
     </Helmet>

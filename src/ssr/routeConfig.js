@@ -148,6 +148,41 @@ export const notFoundRouteConfig = {
   seo: routeSeoConfig['not-found']
 };
 
+const editorialPageRouteConfig = { id: 'editorial-page', path: '*', renderMode: 'ssr' };
+const reservedEditorialSegments = new Set([
+  ...storefrontRouteConfig
+    .map(({ path }) => path.split('/')[1])
+    .filter((segment) => segment && segment !== 'info'),
+  'home', '404', 'api', 'assets', 'static', 'public', 'fonts', 'legal', 'legal-assets',
+  'legal-docs', 'media', 'robots', 'sitemap',
+  'health', 'healthz', 'actuator', 'metrics', 'internal', 'auth', 'directus', 'keycloak',
+  'content', 'catalogue', 'products', 'categories', 'brands', 'carts', 'customers',
+  'orders', 'payments', 'promotions', '_next', '_vite', '__vite_ping'
+]);
+const invalidEditorialSegmentCharacter = /[^\p{L}\p{M}\p{N}_~-]/u;
+
+export function encodeEditorialPath(path) {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
+export function resolveEditorialPath(pathname) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/') || pathname === '/') return null;
+
+  const trailingSlash = pathname.endsWith('/');
+  let segments;
+  try {
+    segments = pathname.slice(1, trailingSlash ? -1 : undefined).split('/').map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  if (segments.some((segment) => !segment || invalidEditorialSegmentCharacter.test(segment))) return null;
+  if (reservedEditorialSegments.has(segments[0].toLowerCase())) return null;
+
+  const decoded = `/${segments.join('/')}${trailingSlash ? '/' : ''}`;
+  if (decoded.length > 255 || storefrontRouteConfig.some(({ path }) => matchPath(path, decoded))) return null;
+  return decoded;
+}
+
 export function getAllStorefrontRouteConfigs() {
   return [...storefrontRouteConfig, notFoundRouteConfig];
 }
@@ -162,6 +197,9 @@ export function matchStorefrontRoute(pathname = '/') {
       };
     }
   }
+
+  const path = resolveEditorialPath(pathname);
+  if (path) return { route: editorialPageRouteConfig, params: { path } };
 
   return {
     route: notFoundRouteConfig,

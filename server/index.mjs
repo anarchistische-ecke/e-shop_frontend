@@ -1,6 +1,8 @@
 import express from 'express';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readEnv } from '../src/config/runtime.js';
 import { legalTokens } from '../src/data/legal/constants.js';
@@ -10,7 +12,7 @@ import {
   loadSsrRequestData
 } from './ssr-data.mjs';
 import { createSeoAssetsHandlers } from './seo-assets.mjs';
-import { buildProductPath } from '../src/utils/url.js';
+import { CMS_PREVIEW_MEDIA_ID, buildProductPath } from '../src/utils/url.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -165,8 +167,10 @@ const PRIVATE_ROUTE_IDS = new Set([
   'manager-payment-link',
   'cms-preview'
 ]);
-const IMMEDIATELY_FRESH_ROUTE_IDS = new Set(['promo']);
+const IMMEDIATELY_FRESH_ROUTE_IDS = new Set(['promo', 'editorial-page']);
 const CMS_PREVIEW_COOKIE = 'cms_preview_token';
+const CMS_PREVIEW_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
+const CMS_PREVIEW_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
 
 function parseCookieHeader(value = '') {
   return String(value || '')
@@ -197,13 +201,16 @@ function previewCookie(token, { secure = false, clear = false } = {}) {
   return parts.join('; ');
 }
 
-async function validatePreviewToken(token) {
-  const apiBase = String(
+function cmsPreviewApiBase() {
+  return String(
     readEnv('SERVER_API_BASE') ||
       readEnv('REACT_APP_API_BASE') ||
       'http://localhost:8080'
   ).replace(/\/+$/, '');
-  const response = await fetch(`${apiBase}/content/preview/session`, {
+}
+
+async function validatePreviewToken(token) {
+  const response = await fetch(`${cmsPreviewApiBase()}/content/preview/session`, {
     headers: {
       Accept: 'application/json',
       'X-CMS-Preview-Token': token
@@ -218,29 +225,22 @@ async function validatePreviewToken(token) {
   return response.json();
 }
 
-function campaignBoundaryTtlSeconds(ssrData) {
-  const campaigns =
-    ssrData?.routeData?.kind === 'home-marketing'
-      ? ssrData.routeData.campaigns
-      : [];
-  const boundaries = (Array.isArray(campaigns) ? campaigns : [])
-    .flatMap((campaign) => [
+function campaignBoundaryEpochMs(routeData) {
+  if (routeData?.kind !== 'home-marketing') return null;
+  const boundaries = [
+    routeData.nextCampaignBoundary,
+    ...(routeData.campaigns ?? []).flatMap((campaign) => [
       campaign?.activeTo,
       campaign?.promotion?.endsAt,
       ...(Array.isArray(campaign?.creatives)
         ? campaign.creatives.map((creative) => creative?.activeTo)
         : [])
     ])
-    .map((value) => Date.parse(value))
-    .filter((value) => Number.isFinite(value) && value > Date.now());
-  if (boundaries.length === 0) return null;
-  return Math.max(
-    0,
-    Math.min(60, Math.floor((Math.min(...boundaries) - Date.now()) / 1000))
-  );
+  ].map((value) => Date.parse(value)).filter(Number.isFinite);
+  return boundaries.length ? Math.min(...boundaries) : null;
 }
 
-function resolveHtmlCacheControl(route, statusCode, ssrData) {
+function resolveHtmlCacheControl(route, statusCode, campaignBoundary) {
   if (
     statusCode !== 200 ||
     PRIVATE_ROUTE_IDS.has(route.id) ||
@@ -248,13 +248,11 @@ function resolveHtmlCacheControl(route, statusCode, ssrData) {
   ) {
     return 'no-store';
   }
-  if (route.id === 'home') {
-    const boundaryTtl = campaignBoundaryTtlSeconds(ssrData);
-    if (boundaryTtl !== null) {
-      return boundaryTtl > 0
-        ? `public, max-age=0, s-maxage=${boundaryTtl}`
-        : 'no-store';
-    }
+  if (campaignBoundary !== null) {
+    const boundaryTtl = Math.min(60, Math.floor((campaignBoundary - Date.now()) / 1000));
+    return boundaryTtl > 0
+      ? `public, max-age=0, s-maxage=${boundaryTtl}`
+      : 'no-store';
   }
   if (PUBLIC_LISTING_ROUTE_IDS.has(route.id)) {
     return 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
@@ -350,7 +348,10 @@ export async function createStorefrontServer(options = {}) {
   });
 
   app.use((req, res, next) => {
-    if (req.path.length > 1 && req.path.endsWith('/') && !path.extname(req.path)) {
+    if (
+      req.path.length > 1 && req.path.endsWith('/') && !path.extname(req.path) &&
+      matchStorefrontRoute(req.path).route.id !== 'editorial-page'
+    ) {
       res.redirect(301, resolveTrailingSlashTarget(req));
       return;
     }
@@ -371,6 +372,8 @@ export async function createStorefrontServer(options = {}) {
 
     next();
   });
+
+  app.get('/subscribe', (req, res) => res.redirect(302, '/#newsletter'));
 
   const seoAssets = createSeoAssetsHandlers({ origin: resolveCanonicalOrigin() });
   app.get('/robots.txt', seoAssets.robotsHandler);
@@ -431,6 +434,52 @@ export async function createStorefrontServer(options = {}) {
       previewCookie('', { secure: isProduction, clear: true })
     );
     res.redirect(303, '/');
+  });
+
+  app.get('/__cms-preview/media/:fileId', async (req, res) => {
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    const token = parseCookieHeader(req.get('cookie'))[CMS_PREVIEW_COOKIE];
+    if (!token) return res.status(401).end();
+    const { fileId } = req.params;
+    if (!CMS_PREVIEW_MEDIA_ID.test(fileId) || Object.keys(req.query).length) {
+      return res.status(404).end();
+    }
+
+    try {
+      const controller = new AbortController();
+      const headersTimeout = setTimeout(() => controller.abort(), 10000);
+      const upstream = await fetch(`${cmsPreviewApiBase()}/content/preview/media/${fileId}`, {
+        method: req.method,
+        headers: { 'X-CMS-Preview-Token': token, 'Accept-Encoding': 'identity' },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: controller.signal
+      }).finally(() => clearTimeout(headersTimeout));
+      const type = upstream.headers.get('content-type');
+      const size = Number(upstream.headers.get('content-length'));
+      const encoding = upstream.headers.get('content-encoding');
+      if (upstream.status !== 200 || !CMS_PREVIEW_MEDIA_TYPES.has(type) ||
+          !Number.isSafeInteger(size) || size <= 0 || size > CMS_PREVIEW_MEDIA_MAX_BYTES ||
+          (encoding && encoding !== 'identity') || (req.method === 'GET' && !upstream.body)) {
+        await upstream.body?.cancel().catch(() => {});
+        const status = [401, 404].includes(upstream.status) ? upstream.status : 502;
+        return res.status(status).end();
+      }
+
+      res.set({ 'Content-Type': type, 'Content-Length': String(size) });
+      if (req.method === 'HEAD') return res.status(200).end();
+      await pipeline(Readable.fromWeb(upstream.body), res);
+    } catch (error) {
+      if (res.destroyed || res.headersSent) return res.destroy();
+      res.removeHeader('Content-Type');
+      res.removeHeader('Content-Length');
+      return res.status(502).end();
+    }
   });
 
   app.use(async (req, res, next) => {
@@ -500,12 +549,18 @@ export async function createStorefrontServer(options = {}) {
       });
 
       cachedRenderModule = renderModule;
+      const campaignBoundary = route.id === 'home' && statusCode === 200
+        ? campaignBoundaryEpochMs(ssrData.routeData)
+        : null;
+      if (campaignBoundary !== null) {
+        res.setHeader('X-CMS-Campaign-Next-Boundary', new Date(campaignBoundary).toISOString());
+      }
       res
         .status(statusCode)
         .setHeader('Content-Type', 'text/html; charset=utf-8')
         .setHeader(
           'Cache-Control',
-          resolveHtmlCacheControl(route, statusCode, ssrData)
+          resolveHtmlCacheControl(route, statusCode, campaignBoundary)
         )
         .end(html);
     } catch (error) {

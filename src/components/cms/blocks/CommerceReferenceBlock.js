@@ -365,6 +365,7 @@ function getReferenceItemClass(section) {
 
 function ProductReferenceList({ section, page }) {
   const { products = [], loading } = useProductDirectoryData();
+  const pageReferenceCards = page?.productReferenceCards;
   const references = normalizeItems(section)
     .map((item) => ({
       item,
@@ -376,9 +377,10 @@ function ProductReferenceList({ section, page }) {
   const resolvedProducts = useMemo(
     () =>
       references
-        .map(({ key, kind }) => findProduct(products, key, kind))
+        .map(({ key, kind }) => findProduct(products, key, kind) ||
+          (Array.isArray(pageReferenceCards) ? findProduct(pageReferenceCards, key, kind) : null))
         .filter(Boolean),
-    [products, references]
+    [products, pageReferenceCards, references]
   );
   const listName = `cms_${String(section?.key || section?.slug || section?.title || page?.slug || 'products')
     .trim()

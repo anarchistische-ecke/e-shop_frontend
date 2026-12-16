@@ -25,7 +25,12 @@ function ShopTheLook({ title, description, imageUrl, imageMedia = null, products
   const [activeHotspotId, setActiveHotspotId] = useState(hotspots[0]?.id || '');
 
   useEffect(() => {
-    setActiveHotspotId(hotspots[0]?.id || '');
+    setActiveHotspotId((currentId) => {
+      if (currentId && hotspots.some((item) => item.id === currentId)) {
+        return currentId;
+      }
+      return hotspots[0]?.id || '';
+    });
   }, [hotspots]);
 
   const activeHotspot =

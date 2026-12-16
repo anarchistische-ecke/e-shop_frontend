@@ -9,6 +9,7 @@ import {
   getCmsCollection,
   getCmsCampaign,
   getCmsCampaigns,
+  getCmsEditorialPage,
   getCmsLegalDocument,
   getCmsNavigation,
   getCmsPage,
@@ -26,6 +27,7 @@ import {
 const DIRECTORY_ROUTE_IDS = new Set(['catalog', 'category', 'product']);
 const HOME_PRODUCT_REFERENCE_KINDS = new Set(['product', 'product_id', 'product_slug']);
 const HOME_CATEGORY_REFERENCE_KINDS = new Set(['category', 'category_id', 'category_slug']);
+const CATALOGUE_CARD_BATCH_SIZE = 48;
 const CMS_PAGE_SLUG_BY_ROUTE_ID = {
   home: 'home',
   about: 'about',
@@ -93,7 +95,7 @@ function getCachedValue(key) {
   return cached;
 }
 
-async function readThroughCache(key, loader, ttlMs = DEFAULT_CACHE_TTL_MS) {
+async function readThroughCache(key, loader, ttlMs = DEFAULT_CACHE_TTL_MS, cacheWhen = () => true) {
   const cached = getCachedValue(key);
   if (cached?.promise) {
     return cached.promise;
@@ -104,10 +106,11 @@ async function readThroughCache(key, loader, ttlMs = DEFAULT_CACHE_TTL_MS) {
 
   const promise = loader()
     .then((value) => {
-      sharedCache.set(key, {
-        value,
-        expiresAt: Date.now() + ttlMs
-      });
+      if (cacheWhen(value)) {
+        sharedCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      } else {
+        sharedCache.delete(key);
+      }
       return value;
     })
     .catch((error) => {
@@ -124,11 +127,15 @@ async function readThroughCache(key, loader, ttlMs = DEFAULT_CACHE_TTL_MS) {
 }
 
 async function loadSharedCmsData() {
-  const [siteSettingsResult, footerNavigationResult] = await Promise.allSettled([
+  const [siteSettingsResult, footerNavigationResult, headerNavigationResult] = await Promise.allSettled([
     readThroughCache('cms:site-settings', () => getCmsSiteSettings()),
     readThroughCache(
       'cms:navigation:footer',
       () => getCmsNavigation({ placement: 'footer' })
+    ),
+    readThroughCache(
+      'cms:navigation:header',
+      () => getCmsNavigation({ placement: 'header' })
     )
   ]);
 
@@ -140,6 +147,10 @@ async function loadSharedCmsData() {
     footerNavigation:
       footerNavigationResult.status === 'fulfilled'
         ? footerNavigationResult.value
+        : null,
+    headerNavigation:
+      headerNavigationResult.status === 'fulfilled'
+        ? headerNavigationResult.value
         : null
   };
 }
@@ -267,7 +278,12 @@ async function loadHomeDirectoryData(page, directory) {
 
 async function loadCmsPageSeed(slug) {
   try {
-    const page = await readThroughCache(`cms:page:${slug}`, () => getCmsPage(slug));
+    const page = await readThroughCache(
+      `cms:page:${slug}`,
+      () => getCmsPage(slug),
+      DEFAULT_CACHE_TTL_MS,
+      (value) => !value?.sections?.some((section) => section?.sectionType === 'campaign_slot')
+    );
     return { slug, page, shouldUseFallback: false };
   } catch (error) {
     return {
@@ -277,6 +293,46 @@ async function loadCmsPageSeed(slug) {
       error
     };
   }
+}
+
+async function loadEditorialPageSeed(path) {
+  try {
+    const page = await getCmsEditorialPage(path, { signal: AbortSignal.timeout(6000) });
+    return { page, statusCode: 200 };
+  } catch (error) {
+    return { page: null, statusCode: error?.status === 404 ? 404 : 503 };
+  }
+}
+
+async function loadCmsProductReferenceCards(page) {
+  const productKeys = new Set();
+  for (const section of Array.isArray(page?.sections) ? page.sections : []) {
+    if (section?.sectionType !== 'product_reference_list' || !Array.isArray(section.items)) {
+      continue;
+    }
+
+    for (const item of section.items) {
+      const kind = normalizeReferenceKind(item?.referenceKind || item?.reference_kind);
+      const key = readReferenceKey(item || {});
+      if (key && (!kind || HOME_PRODUCT_REFERENCE_KINDS.has(kind))) {
+        productKeys.add(key);
+      }
+    }
+  }
+
+  const keys = Array.from(productKeys);
+  const requests = [];
+  for (let index = 0; index < keys.length; index += CATALOGUE_CARD_BATCH_SIZE) {
+    const batch = keys.slice(index, index + CATALOGUE_CARD_BATCH_SIZE);
+    // A positive productLimit would return unrelated products if the keys no longer resolve.
+    requests.push(getCatalogueCards({ productKeys: batch }));
+  }
+
+  const results = await Promise.allSettled(requests);
+  return results.flatMap((result) => {
+    const products = result.status === 'fulfilled' ? result.value?.products : null;
+    return Array.isArray(products) ? products.filter((product) => product?.isActive !== false) : [];
+  });
 }
 
 function collectCmsCollectionKeysFromPage(page) {
@@ -296,6 +352,9 @@ function collectCmsCollectionKeysFromPage(page) {
     };
 
     addKey(section?.collectionKey || section?.collection_key);
+    if (sectionType === 'collection_teaser' || sectionType === 'collection_rail') {
+      addKey(section?.storefrontCollectionKey || section?.storefront_collection_key);
+    }
     if (Array.isArray(section?.collectionKeys)) {
       section.collectionKeys.forEach(addKey);
     }
@@ -450,6 +509,9 @@ function mergeCmsSeed(currentCms, sharedCms, pageSeed, collectionsSeed) {
   if (sharedCms?.footerNavigation) {
     cms.footerNavigation = sharedCms.footerNavigation;
   }
+  if (Array.isArray(sharedCms?.headerNavigation)) {
+    cms.headerNavigation = sharedCms.headerNavigation;
+  }
 
   if (pageSeed?.page) {
     cms.pages = {
@@ -570,6 +632,7 @@ export async function loadSsrRequestData({
   }
 
   const cmsPageSlug = CMS_PAGE_SLUG_BY_ROUTE_ID[route.id];
+  const isEditorialPage = route.id === 'editorial-page';
   const legalFileName = LEGAL_FILE_BY_ROUTE_ID[route.id];
   const legalKey = LEGAL_KEY_BY_ROUTE_ID[route.id];
   const [
@@ -587,7 +650,9 @@ export async function loadSsrRequestData({
       route.id === 'home' || DIRECTORY_ROUTE_IDS.has(route.id)
         ? loadDirectoryData({ routeId: route.id, params, requestQuery })
         : Promise.resolve(null),
-      cmsPageSlug ? loadCmsPageSeed(cmsPageSlug) : Promise.resolve(null),
+      isEditorialPage
+        ? loadEditorialPageSeed(params.path)
+        : cmsPageSlug ? loadCmsPageSeed(cmsPageSlug) : Promise.resolve(null),
       route.id === 'product' && params.id
         ? loadProductSeed(params.id)
         : Promise.resolve(null),
@@ -595,7 +660,7 @@ export async function loadSsrRequestData({
         ? loadLegalDocumentSeed(legalKey, legalFileName, requestOrigin)
         : Promise.resolve(null),
       route.id === 'home'
-        ? getCmsCampaigns({ placement: 'home_promo', limit: 2 }).catch(() => [])
+        ? getCmsCampaigns({ placement: 'home_promo', limit: 2, includeResponseMetadata: true }).catch(() => null)
         : Promise.resolve(null),
       route.id === 'promo' && params.slug
         ? getCmsCampaign(params.slug).catch((error) => ({ error }))
@@ -605,10 +670,15 @@ export async function loadSsrRequestData({
         : Promise.resolve(null)
     ]);
 
-  const cmsCollectionsSeed = cmsPageSeed?.page
-    ? await loadCmsCollectionsSeed(cmsPageSeed.page)
-    : null;
-  const cmsSeed = mergeCmsSeed(null, sharedCms, cmsPageSeed, cmsCollectionsSeed);
+  const cmsPage = cmsPageSeed?.page;
+  const [cmsCollectionsSeed, productReferenceCards] = await Promise.all([
+    cmsPage ? loadCmsCollectionsSeed(cmsPage) : null,
+    cmsPage && route.id !== 'home' ? loadCmsProductReferenceCards(cmsPage) : []
+  ]);
+  const resolvedPageSeed = productReferenceCards.length
+    ? { ...cmsPageSeed, page: { ...cmsPage, productReferenceCards } }
+    : cmsPageSeed;
+  const cmsSeed = mergeCmsSeed(null, sharedCms, isEditorialPage ? null : resolvedPageSeed, cmsCollectionsSeed);
   if (cmsSeed) {
     ssrData.cms = cmsSeed;
   }
@@ -620,6 +690,16 @@ export async function loadSsrRequestData({
 
   if (resolvedDirectory) {
     ssrData.directory = resolvedDirectory;
+  }
+
+  if (isEditorialPage) {
+    statusCode = resolvedPageSeed.statusCode;
+    ssrData.routeData = {
+      kind: 'editorial-page',
+      path: params.path,
+      page: resolvedPageSeed.page,
+      statusCode
+    };
   }
 
   if (productSeed) {
@@ -651,7 +731,8 @@ export async function loadSsrRequestData({
   if (route.id === 'home') {
     ssrData.routeData = {
       kind: 'home-marketing',
-      campaigns: Array.isArray(homeCampaigns) ? homeCampaigns : []
+      campaigns: Array.isArray(homeCampaigns?.data) ? homeCampaigns.data : [],
+      nextCampaignBoundary: homeCampaigns?.headers?.get('x-cms-campaign-next-boundary') ?? null
     };
   }
 

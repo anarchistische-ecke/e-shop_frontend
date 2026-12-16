@@ -5,7 +5,7 @@ import { WishlistContext } from '../contexts/WishlistContext';
 import { getCatalogueListing, getProduct } from '../api';
 import NotificationBanner from '../components/NotificationBanner';
 import Seo from '../components/Seo';
-import { CataloguePresentationBlocks } from '../components/cms/CataloguePresentationSections';
+import { CataloguePresentationBlocks, CataloguePresentationHero } from '../components/cms/CataloguePresentationSections';
 import CmsStorefrontCollectionRail from '../components/cms/CmsStorefrontCollectionRail';
 import { CmsRichText } from '../components/cms/cmsBlockShared';
 import ProductCard from '../components/ProductCard';
@@ -564,6 +564,10 @@ function ProductPage() {
     );
   }, [categories, product]);
   const productPresentation = product?.presentation || null;
+  const overlayKey = productPresentation?.source?.overlayKey;
+  const authoredHero = overlayKey && productPresentation.hero?.internalName === `product-hero:${overlayKey}`
+    ? productPresentation.hero
+    : null;
   const marketingTitle = productPresentation?.marketingTitle || product?.name || '';
   const descriptionBody = product?.description || productPresentation?.introBody || '';
 
@@ -1756,6 +1760,13 @@ function ProductPage() {
           )}
         </div>
 
+        {authoredHero && (
+          <CataloguePresentationHero
+            hero={authoredHero}
+            page={{ ...presentationPage, secondaryHeading: true }}
+            className="mt-10 sm:mt-12"
+          />
+        )}
         <CataloguePresentationBlocks
           blocks={productPresentation?.blocks}
           page={presentationPage}
