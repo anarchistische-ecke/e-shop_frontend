@@ -13,6 +13,8 @@ const PRODUCT_ID = 'fixture-product';
 const GALLERY_URL = 'https://example.test/commerce.jpg';
 const DESKTOP_URL = 'https://example.test/editorial.jpg';
 const MOBILE_URL = 'https://example.test/editorial-mobile.jpg';
+const EUR_VARIANT_ID = 'var-eur';
+const EUR_PRICE_RUB = 2500;
 
 const productFixture = (presentation) => ({
   id: PRODUCT_ID,
@@ -41,12 +43,14 @@ const richTextBlock = () => ({
   body: '<p>Block copy</p>'
 });
 
-const renderPage = (presentation) =>
-  renderToStaticMarkup(
+const renderPage = (presentation, { search = '', extraVariants = [] } = {}) => {
+  const product = productFixture(presentation);
+  product.variants.push(...extraVariants);
+  return renderToStaticMarkup(
     <HelmetProvider>
-      <StaticRouter location={`/product/${PRODUCT_ID}/${PRODUCT_ID}`}>
+      <StaticRouter location={`/product/${PRODUCT_ID}/${PRODUCT_ID}${search}`}>
         <SsrDataProvider value={{ routeData: {
-          kind: 'product', productId: PRODUCT_ID, product: productFixture(presentation)
+          kind: 'product', productId: PRODUCT_ID, product
         } }}>
           <CartContext.Provider value={{ addItem: () => {} }}>
             <CatalogueDataProvider>
@@ -59,6 +63,7 @@ const renderPage = (presentation) =>
       </StaticRouter>
     </HelmetProvider>
   );
+};
 
 const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
 const gallerySelector = `[data-testid="product-gallery-card"] img[src="${GALLERY_URL}"]`;
@@ -98,5 +103,21 @@ describe('ProductPage SSR', () => {
     expect(doc.querySelector('#hero')).toBeNull();
     expect(doc.querySelector(gallerySelector)).toBeTruthy();
     expect(doc.querySelector('h1')?.textContent).toContain('Fixture Commerce Product');
+  });
+
+  it('renders the URL-selected non-default variant as pressed in the first HTML', () => {
+    const html = renderPage(undefined, {
+      search: `?variant=${EUR_VARIANT_ID}`,
+      extraVariants: [{ id: EUR_VARIANT_ID, name: 'Euro test', price: EUR_PRICE_RUB, stock: 3 }]
+    });
+    const doc = parse(html);
+    const card = doc.querySelector('[data-testid="product-purchase-card"]');
+    expect(card).toBeTruthy();
+    const sizeButtons = Array.from(card.querySelectorAll('button[aria-pressed]'));
+    const euroButton = sizeButtons.find((button) => button.textContent.includes('Euro test'));
+    const defaultButton = sizeButtons.find((button) => button.textContent.includes('Standard'));
+    expect(euroButton?.getAttribute('aria-pressed')).toBe('true');
+    expect(defaultButton?.getAttribute('aria-pressed')).toBe('false');
+    expect(card.textContent.replace(/\s+/g, ' ')).toContain('2 500 ₽');
   });
 });

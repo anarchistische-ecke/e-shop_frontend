@@ -92,7 +92,7 @@ function getStockValue(entity) {
   return Number(entity?.stock ?? entity?.stockQuantity ?? 0);
 }
 
-function resolveInitialSelectedVariant(product) {
+function resolveInitialSelectedVariant(product, requestedVariantId) {
   if (!product) {
     return null;
   }
@@ -100,10 +100,13 @@ function resolveInitialSelectedVariant(product) {
   const variants = Array.isArray(product?.variants)
     ? product.variants
     : Array.from(product?.variants || []);
+  const requestedVariant = requestedVariantId
+    ? variants.find((variant) => String(variant?.id || '') === requestedVariantId)
+    : null;
   const primaryVariant = getPrimaryVariant(product);
   const firstAvailableVariant = variants.find((variant) => getStockValue(variant) > 0);
 
-  return firstAvailableVariant || primaryVariant || null;
+  return requestedVariant || firstAvailableVariant || primaryVariant || null;
 }
 
 function getAvailabilityMeta(stock, { selected = false } = {}) {
@@ -231,6 +234,7 @@ function ProductAccordionItem({ id, title, isOpen, onToggle, children }) {
 function ProductPage() {
   const { id } = useParams();
   const location = useLocation();
+  const requestedVariantId = new URLSearchParams(location.search).get('variant');
   const navigate = useNavigate();
   const { addItem } = useContext(CartContext);
   const { isWishlisted, toggle: toggleWishlist } = useContext(WishlistContext);
@@ -244,7 +248,7 @@ function ProductPage() {
 
   const [product, setProduct] = useState(initialProduct);
   const [selectedVariant, setSelectedVariant] = useState(() =>
-    resolveInitialSelectedVariant(initialProduct)
+    resolveInitialSelectedVariant(initialProduct, requestedVariantId)
   );
   const [openAccordions, setOpenAccordions] = useState({});
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -332,7 +336,7 @@ function ProductPage() {
     setPendingAction('');
     setCartStatus(null);
     setProduct(initialProduct);
-    setSelectedVariant(resolveInitialSelectedVariant(initialProduct));
+    setSelectedVariant(resolveInitialSelectedVariant(initialProduct, requestedVariantId));
     setIsLoading(!hasInitialProductLoad && !hasConfirmedNotFound);
 
     if (hasInitialProductLoad || hasConfirmedNotFound) {
@@ -348,10 +352,7 @@ function ProductPage() {
         }
 
         setProduct(data);
-        const variants = Array.isArray(data?.variants) ? data.variants : Array.from(data?.variants || []);
-        const primaryVariant = getPrimaryVariant(data);
-        const firstAvailableVariant = variants.find((variant) => getStockValue(variant) > 0);
-        setSelectedVariant(firstAvailableVariant || primaryVariant || null);
+        setSelectedVariant(resolveInitialSelectedVariant(data, requestedVariantId));
       })
       .catch((err) => {
         console.error('Failed to fetch product:', err);
@@ -452,16 +453,14 @@ function ProductPage() {
   );
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const variantId = params.get('variant');
-    if (!variantId || !productVariants.length) {
+    if (!requestedVariantId || !productVariants.length) {
       return;
     }
-    const variantFromUrl = productVariants.find((variant) => String(variant?.id || '') === variantId);
+    const variantFromUrl = productVariants.find((variant) => String(variant?.id || '') === requestedVariantId);
     if (variantFromUrl) {
       setSelectedVariant(variantFromUrl);
     }
-  }, [location.search, productVariants]);
+  }, [productVariants, requestedVariantId]);
   const hasColorOptions = useMemo(
     () => productVariants.some(hasStructuredColor),
     [productVariants]
