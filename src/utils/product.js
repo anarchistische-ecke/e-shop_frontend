@@ -153,6 +153,16 @@ export function getProductPrice(product) {
   return 0;
 }
 
+export function getProductStock(product) {
+  if (product?.stock != null || product?.stockQuantity != null) {
+    return Number(product.stock ?? product.stockQuantity);
+  }
+  return toArray(product?.variants).reduce(
+    (stock, variant) => stock + Number(variant?.stock ?? variant?.stockQuantity ?? 0),
+    0
+  );
+}
+
 /**
  * Helper to safely round user-entered price values to integer minor units.
  */

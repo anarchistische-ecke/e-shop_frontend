@@ -14,9 +14,14 @@ import CmsImage from '../CmsImage';
 import HeroBanner from '../../home/HeroBanner';
 import { useProductDirectoryData } from '../../../features/product-list/data';
 import {
+  getPrimaryImageMedia,
+  getPrimaryImageUrl,
   getProductPrice,
+  getProductStock,
 } from '../../../utils/product';
 import { buildProductPath } from '../../../utils/url';
+import { trackProductClick } from '../../../utils/metrika';
+import ResponsiveImage from '../../media/ResponsiveImage';
 
 function HeroHighlights({ items = [] }) {
   if (!items.length) {
@@ -90,39 +95,76 @@ function readHeroFeaturedProductReference(items = []) {
 function HomeHeroBlock({ page, section }) {
   const { products } = useProductDirectoryData();
   const reference = readHeroFeaturedProductReference(section.items || []);
-  const featuredProduct = reference ? findProductByReference(
+  const candidate = reference ? findProductByReference(
     products,
     reference.referenceKey || reference.reference_key,
     normalizeReferenceKind(reference.referenceKind || reference.reference_kind)
   ) : null;
+  const featuredProduct = candidate?.isActive !== false && getProductStock(candidate) > 0
+    ? candidate
+    : null;
   const price = featuredProduct ? getProductPrice(featuredProduct) : 0;
+  const productPath = featuredProduct ? buildProductPath(featuredProduct) : '';
+  const productImage = getPrimaryImageUrl(featuredProduct);
   const image = resolveMediaUrl(section.image) ? section.image : section.imageUrl;
   const mobileImage = resolveMediaUrl(section.mobileImage) ? section.mobileImage : section.mobileImageUrl;
   const hasEditorialMedia = Boolean(resolveMediaUrl(image) || resolveMediaUrl(mobileImage));
   const hasPrimaryAction = section.primaryCtaLabel && isSafeCmsUrl(section.primaryCtaUrl);
   const primaryLabel = hasPrimaryAction ? section.primaryCtaLabel : 'Смотреть каталог';
   const primaryUrl = hasPrimaryAction ? section.primaryCtaUrl : '/catalog';
+  const editorialVisual = hasEditorialMedia ? (
+    <CmsImage
+      media={image}
+      mobileMedia={mobileImage}
+      alt={section.imageAlt || section.title || page.title}
+      frameClassName="absolute inset-0"
+      sizes="(min-width: 768px) 55vw, 100vw"
+      priority
+      preserveAspectRatio={false}
+    />
+  ) : null;
+  const productVisual = productImage ? (
+    <ResponsiveImage
+      media={getPrimaryImageMedia(featuredProduct)}
+      src={productImage}
+      alt={featuredProduct.name}
+      className="absolute inset-0 h-full w-full object-cover"
+      sizes="(min-width: 768px) 55vw, 100vw"
+      priority
+    />
+  ) : null;
+  const visual = editorialVisual || productVisual;
+  const trackFeaturedProduct = () => trackProductClick(featuredProduct, {
+    listName: 'home_hero',
+    position: 1
+  });
 
   return (
     <HeroBanner
       anchorId={section.anchorId}
       title={section.title || page.title}
       accent={section.accent}
-      description={section.body ? <CmsRichText html={section.body} /> : null}
-      visual={hasEditorialMedia ? (
-        <CmsImage
-          media={image}
-          mobileMedia={mobileImage}
-          alt={section.imageAlt || section.title || page.title}
-          frameClassName="absolute inset-0"
-          sizes="(min-width: 768px) 55vw, 100vw"
-          priority
-          preserveAspectRatio={false}
-        />
-      ) : null}
+      description={featuredProduct && reference.description
+        ? reference.description
+        : section.body ? <CmsRichText html={section.body} /> : null}
+      visual={featuredProduct && visual ? (
+        <Link
+          to={productPath}
+          aria-label={featuredProduct.name}
+          className="focus-ring-soft absolute inset-0 block focus-visible:ring-inset"
+          onClick={trackFeaturedProduct}
+        >
+          {visual}
+        </Link>
+      ) : visual}
       actions={(
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <CmsAction label={primaryLabel} url={primaryUrl} className="max-sm:!px-3" />
+          <CmsAction
+            label={featuredProduct ? reference.label || 'Смотреть комплект' : primaryLabel}
+            url={productPath || primaryUrl}
+            onClick={featuredProduct ? trackFeaturedProduct : undefined}
+            className="max-sm:!px-3"
+          />
           <CmsAction
             label={section.secondaryCtaLabel}
             url={section.secondaryCtaUrl}
@@ -132,9 +174,8 @@ function HomeHeroBlock({ page, section }) {
         </div>
       )}
       featuredProduct={featuredProduct ? {
-        name: featuredProduct.name,
-        link: buildProductPath(featuredProduct),
-        priceLabel: price ? `${price.toLocaleString('ru-RU')} ₽` : ''
+        name: reference.title || featuredProduct.name,
+        priceLabel: price ? `от ${price.toLocaleString('ru-RU')} ₽` : ''
       } : null}
       highlights={(section.items || [])
         .filter((item) => item !== reference && (item.title || item.label))

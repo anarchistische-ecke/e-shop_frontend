@@ -213,14 +213,14 @@ export function CmsRichText({ html, className = '' }) {
   );
 }
 
-export function CmsAction({ label, url, variant = 'primary', className = '' }) {
+export function CmsAction({ label, url, variant = 'primary', className = '', onClick }) {
   if (!label || !isSafeCmsUrl(url)) {
     return null;
   }
 
   if (isInternalUrl(url) && !url.includes('#')) {
     return (
-      <Button as={Link} to={url} variant={variant} className={className}>
+      <Button as={Link} to={url} variant={variant} className={className} onClick={onClick}>
         {label}
       </Button>
     );
@@ -233,6 +233,7 @@ export function CmsAction({ label, url, variant = 'primary', className = '' }) {
       href={url}
       variant={variant}
       className={className}
+      onClick={onClick}
       rel={isExternalWebUrl ? 'noopener noreferrer' : undefined}
       target={isExternalWebUrl ? '_blank' : undefined}
     >

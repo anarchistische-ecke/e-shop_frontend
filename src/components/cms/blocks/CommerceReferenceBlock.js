@@ -18,7 +18,7 @@ import { useProductDirectoryData } from '../../../features/product-list/data';
 import { resolveCategoryToken, sortCategories } from '../../../features/product-list/selectors';
 import { buildCategoryListingHref } from '../../../features/product-list/url';
 import { getPrimaryImageMedia, getPrimaryImageUrl, resolveImageUrl } from '../../../utils/product';
-import { trackProductList } from '../../../utils/metrika';
+import { METRIKA_GOALS, trackGoal, trackProductList } from '../../../utils/metrika';
 
 const COLLECTION_REFERENCE_KINDS = new Set([
   'collection',
@@ -145,25 +145,6 @@ function findBrand(brands, referenceKey, referenceKind) {
   }) || null;
 }
 
-function buildCategoryImage(category, products) {
-  const directImage = resolveImageUrl(
-    category?.media?.url ||
-    category?.image?.url ||
-      category?.imageUrl ||
-      category?.coverImage?.url ||
-      category?.coverImageUrl ||
-      ''
-  );
-
-  if (directImage) {
-    return directImage;
-  }
-
-  const slug = String(category?.slug || category?.id || '').trim();
-  const product = products.find((candidate) => candidate?.category === slug);
-  return resolveImageUrl(getPrimaryImageUrl(product));
-}
-
 function stripHtml(value = '') {
   if (!value || typeof value !== 'string') {
     return '';
@@ -178,20 +159,28 @@ function stripHtml(value = '') {
 function CategoryReferenceCard({ category, products, item, compact = false }) {
   const title = item?.title || category?.name || 'Категория';
   const description = item?.description || category?.description || category?.summary || '';
-  const imageUrl = buildCategoryImage(category, products);
-  const imageMedia = category?.media || getPrimaryImageMedia(products.find((candidate) => candidate?.category === String(category?.slug || category?.id || '').trim()));
-  const href = item?.url || buildCategoryListingHref(category?.slug || category?.id || '');
+  const categoryToken = resolveCategoryToken(category);
+  const fallbackProduct = products.find((candidate) => candidate?.category === categoryToken);
+  const configuredMedia = [item?.image, category?.media, category?.image, category?.coverImage]
+    .find((media) => resolveMediaUrl(media));
+  const configuredImage = resolveMediaUrl(configuredMedia) || resolveImageUrl(category?.imageUrl || category?.coverImageUrl);
+  const imageUrl = configuredImage || getPrimaryImageUrl(fallbackProduct);
+  const imageMedia = configuredImage ? configuredMedia : getPrimaryImageMedia(fallbackProduct);
+  const href = item?.url || buildCategoryListingHref(categoryToken);
 
   if (compact) {
     return (
-      <Link to={href} className="focus-ring-soft group flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg border border-ink/10 bg-white px-2.5 py-1 text-sm font-semibold text-primary hover:border-primary/40">
+      <Link
+        to={href}
+        onClick={() => trackGoal(METRIKA_GOALS.CATEGORY_NAV_CLICK, { category: categoryToken, source: 'home_category_tiles' })}
+        className="focus-ring-soft flex min-h-[4.5rem] min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border border-ink/10 bg-white pr-2 text-sm font-semibold text-primary hover:border-primary/40 sm:min-h-[5.5rem]"
+      >
         {imageUrl ? (
-          <span className="relative hidden h-8 w-8 shrink-0 overflow-hidden rounded sm:block">
-            <ResponsiveImage media={imageMedia} src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" sizes="36px" loading="lazy" />
+          <span aria-hidden="true" className="relative w-[34%] max-w-20 shrink-0 self-stretch overflow-hidden bg-sand/60">
+            <ResponsiveImage media={imageMedia} src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" sizes="(min-width: 640px) 80px, 64px" loading="lazy" />
           </span>
         ) : null}
-        <span>{title}</span>
-        <span aria-hidden="true" className="ml-auto">↗</span>
+        <span className={imageUrl ? 'min-w-0 break-words' : 'min-w-0 break-words pl-3'}>{title}</span>
       </Link>
     );
   }
@@ -366,51 +355,49 @@ function getReferenceItemClass(section) {
 function ProductReferenceList({ section, page }) {
   const { products = [], loading } = useProductDirectoryData();
   const pageReferenceCards = page?.productReferenceCards;
-  const references = normalizeItems(section)
-    .map((item) => ({
-      item,
-      kind: readReferenceKind(item),
-      key: readReferenceKey(item),
-    }))
-    .filter(({ kind, key }) => key && (!kind || PRODUCT_REFERENCE_KINDS.has(kind)));
-
+  const isHome = page?.template === 'home';
   const resolvedProducts = useMemo(
     () =>
-      references
-        .map(({ key, kind }) => findProduct(products, key, kind) ||
-          (Array.isArray(pageReferenceCards) ? findProduct(pageReferenceCards, key, kind) : null))
-        .filter(Boolean),
-    [products, pageReferenceCards, references]
+      normalizeItems(section).flatMap((item) => {
+        const kind = readReferenceKind(item);
+        const key = readReferenceKey(item);
+        if (!key || (kind && !PRODUCT_REFERENCE_KINDS.has(kind))) return [];
+        const product = findProduct(products, key, kind) ||
+          (Array.isArray(pageReferenceCards) ? findProduct(pageReferenceCards, key, kind) : null);
+        if (!product || (isHome && (product.isActive === false || Number(product.stock ?? product.stockQuantity) === 0))) return [];
+        return [{ product, item }];
+      }),
+    [isHome, products, pageReferenceCards, section]
   );
-  const listName = `cms_${String(section?.key || section?.slug || section?.title || page?.slug || 'products')
+  const listName = `cms_${String(section?.key || section?.slug || section?.anchorId || section?.title || page?.slug || 'products')
     .trim()
     .toLowerCase()
     .replace(/\s+/g, '_')}`;
 
   useEffect(() => {
     if (!resolvedProducts.length) return;
-    trackProductList(resolvedProducts, {
+    trackProductList(resolvedProducts.map(({ product }) => product), {
       listName,
       pageType: page?.slug || 'cms'
     });
   }, [listName, page?.slug, resolvedProducts]);
 
   if (!resolvedProducts.length && !loading) {
-    return <FeatureListBlock section={section} />;
+    return isHome ? null : <FeatureListBlock section={section} />;
   }
 
   if (section?.layoutVariant === 'shop_the_look') {
     const imageUrl =
       resolveMediaUrl(section.image || section.imageUrl) ||
-      resolveImageUrl(getPrimaryImageUrl(resolvedProducts[0]));
+      getPrimaryImageUrl(resolvedProducts[0]?.product);
 
     return (
         <ShopTheLook
           title={section.title || 'Готовый образ'}
           description={stripHtml(section.body || section.description || '')}
           imageUrl={imageUrl}
-          imageMedia={resolveMediaUrl(section.image || section.imageUrl) ? null : getPrimaryImageMedia(resolvedProducts[0])}
-          products={resolvedProducts}
+          imageMedia={resolveMediaUrl(section.image || section.imageUrl) ? null : getPrimaryImageMedia(resolvedProducts[0]?.product)}
+          products={resolvedProducts.map(({ product }) => product)}
         />
     );
   }
@@ -419,7 +406,7 @@ function ProductReferenceList({ section, page }) {
     <CommerceSectionShell section={section} editorial={page?.template === 'home'}>
       {resolvedProducts.length ? (
         <div className={page?.template === 'home' && section.layoutVariant !== 'rail' ? 'page-grid--catalog' : getReferenceListClass(section, 'product')}>
-          {resolvedProducts.map((product, index) => (
+          {resolvedProducts.map(({ product, item }, index) => (
             <div key={product.id || product.slug} className={getReferenceItemClass(section)}>
               <ProductCard
                 product={product}
@@ -428,6 +415,8 @@ function ProductReferenceList({ section, page }) {
                 imageSizes="(max-width: 767px) 48vw, (min-width: 1024px) 22rem, 46vw"
                 listName={listName}
                 position={index + 1}
+                merchandisingTitle={isHome ? item.title : undefined}
+                merchandisingLine={isHome ? item.description : undefined}
               />
             </div>
           ))}
@@ -469,6 +458,7 @@ function CategoryReferenceList({ section, page }) {
       !category.parentId && category.isActive !== false && !featuredTokens.has(resolveCategoryToken(category))
     )))
     : [];
+  const hasCatalogAction = section.primaryCtaLabel && section.primaryCtaUrl;
 
   if (!resolvedCategories.length && !otherCategories.length && !loading) {
     return <FeatureListBlock section={section} />;
@@ -482,7 +472,7 @@ function CategoryReferenceList({ section, page }) {
     >
       {resolvedCategories.length ? (
         <div className={isHome
-          ? 'flex flex-wrap gap-2'
+          ? 'grid grid-cols-2 gap-2.5 lg:grid-cols-4'
           : getReferenceListClass(section, 'category')
         }>
           {resolvedCategories.map(({ category, item }) => (
@@ -501,7 +491,7 @@ function CategoryReferenceList({ section, page }) {
           Загружаем разделы…
         </Card>
       ) : null}
-      {otherCategories.length > 0 && (
+      {otherCategories.length > 0 && (!resolvedCategories.length || !hasCatalogAction) && (
         <nav aria-label="Другие разделы каталога" className="mt-2 flex flex-wrap gap-x-4">
           {otherCategories.map((category) => {
             const token = resolveCategoryToken(category);

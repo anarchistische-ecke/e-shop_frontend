@@ -12,6 +12,7 @@ import { HeartIcon } from './header/icons';
 import {
   getPrimaryVariant,
   getProductPrice,
+  getProductStock,
   moneyToNumber,
   normalizeProductImages,
   toArray
@@ -19,19 +20,6 @@ import {
 import { buildProductPath } from '../utils/url';
 import { trackProductClick } from '../utils/metrika';
 import { buildOfferMicrodata } from '../seo/schema';
-
-function getStockCount(product) {
-  if (!product) return 0;
-  if (product.stock !== undefined || product.stockQuantity !== undefined) {
-    return Number(product.stock ?? product.stockQuantity ?? 0);
-  }
-
-  const variants = Array.isArray(product.variants) ? product.variants : Array.from(product.variants || []);
-  return variants.reduce(
-    (sum, variant) => sum + Number(variant?.stock ?? variant?.stockQuantity ?? 0),
-    0
-  );
-}
 
 function ProductCard({
   product,
@@ -43,7 +31,9 @@ function ProductCard({
   position,
   withOfferCatalogMicrodata = false,
   onQuickView,
-  showAddToCart = true
+  showAddToCart = true,
+  merchandisingTitle,
+  merchandisingLine
 }) {
   const location = useLocation();
   const { isWishlisted, toggle } = useContext(WishlistContext);
@@ -91,7 +81,7 @@ function ProductCard({
     [activeImage, position, product, withOfferCatalogMicrodata]
   );
 
-  const stockCount = getStockCount(product);
+  const stockCount = getProductStock(product);
   const isAvailable = stockCount > 0;
   const isLowStock = isAvailable && stockCount <= 3;
   const stockLabel =
@@ -101,7 +91,8 @@ function ProductCard({
       ? `Осталось ${stockCount} шт.`
       : 'В наличии';
 
-  const attributeCandidate = product?.attributes?.[0]
+  const attributeCandidate = merchandisingLine
+    || product?.attributes?.[0]
     || product?.material
     || product?.size
     || product?.color
@@ -231,7 +222,7 @@ function ProductCard({
           className="focus-ring-soft block rounded-sm hover:text-primary"
           onClick={handleProductClick}
         >
-          <p className="line-clamp-2 text-sm font-semibold leading-snug sm:text-[15px]">{product.name}</p>
+          <p className="line-clamp-2 text-sm font-semibold leading-snug sm:text-[15px]">{merchandisingTitle || product.name}</p>
         </Link>
 
         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -243,7 +234,7 @@ function ProductCard({
           ) : null}
         </div>
 
-        {attributeLine ? <p className="line-clamp-1 text-xs text-muted">{attributeLine}</p> : null}
+        {attributeLine ? <p className={merchandisingLine ? 'text-xs leading-snug text-muted' : 'line-clamp-1 text-xs text-muted'}>{attributeLine}</p> : null}
         <p className={`text-xs ${isAvailable ? 'text-primary' : 'font-semibold text-muted'}`}>{stockLabel}</p>
 
         {isAvailable && (onQuickView || showAddToCart) ? (

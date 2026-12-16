@@ -103,6 +103,111 @@ describe('CMS blocks', () => {
     view.unmount();
   });
 
+  it('renders hero product references and skips featured product links when stock is zero', () => {
+    useProductDirectoryData.mockReturnValue({
+      loading: false,
+      categories: [],
+      products: [
+        {
+          id: 'prod-1',
+          slug: 'satin-set',
+          name: 'Сатиновый комплект',
+          stock: 5,
+          price: 4200,
+          images: [{ url: 'https://cdn.example.com/satin.jpg' }],
+        },
+      ],
+    });
+
+    const section = {
+      anchorId: 'hero',
+      title: 'Главная',
+      primaryCtaLabel: 'Каталог',
+      primaryCtaUrl: '/catalog',
+      items: [
+        {
+          referenceKind: 'product_id',
+          referenceKey: 'prod-1',
+          label: 'Смотреть комплект',
+        },
+      ],
+    };
+
+    const inStockView = renderWithRouter(
+      <HeroBlock page={{ template: 'home' }} section={section} index={0} />
+    );
+    const productLinks = [...inStockView.container.querySelectorAll('a[href="/product/prod-1/satin-set"]')];
+    expect(productLinks.some((link) => link.textContent === 'Смотреть комплект')).toBe(true);
+    expect(productLinks.some((link) => link.querySelector('img[src$="satin.jpg"]'))).toBe(true);
+    inStockView.unmount();
+
+    useProductDirectoryData.mockReturnValue({
+      loading: false,
+      categories: [],
+      products: [
+        {
+          id: 'prod-1',
+          slug: 'satin-set',
+          name: 'Сатиновый комплект',
+          stock: 0,
+          price: 4200,
+          images: [{ url: 'https://cdn.example.com/satin.jpg' }],
+        },
+      ],
+    });
+
+    const outOfStockView = renderWithRouter(
+      <HeroBlock page={{ template: 'home' }} section={section} index={0} />
+    );
+    expect(outOfStockView.container.querySelector('a[href="/catalog"]')?.textContent).toContain(
+      'Каталог'
+    );
+    expect(outOfStockView.container.querySelector('a[href="/product/prod-1/satin-set"]')).toBeNull();
+    outOfStockView.unmount();
+  });
+
+  it('prefers CMS item image over category media in home category_reference_list', () => {
+    useProductDirectoryData.mockReturnValue({
+      loading: false,
+      categories: [
+        {
+          id: 'duvets',
+          slug: 'duvets',
+          name: 'Одеяла',
+          description: 'Теплые одеяла для спальни.',
+          imageUrl: 'https://cdn.example.com/category.jpg',
+        },
+      ],
+      products: [],
+    });
+
+    const section = {
+      sectionType: 'category_reference_list',
+      items: [
+        {
+          referenceKind: 'category_slug',
+          referenceKey: 'duvets',
+          sort: 1,
+          image: { url: 'https://cdn.example.com/cms-item.jpg' },
+        },
+      ],
+    };
+
+    const view = renderWithRouter(
+      <CommerceReferenceBlock page={{ template: 'home' }} section={section} />
+    );
+
+    const img = view.container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toContain('cms-item.jpg');
+    expect(img?.closest('.hidden')).toBeNull();
+    expect(view.container.querySelector('a[href="/category/duvets"]')?.textContent).toContain(
+      'Одеяла'
+    );
+
+    view.unmount();
+  });
+
   it('renders RichTextBlock with HTML content and CTA actions', () => {
     const section = {
       anchorId: 'rich',

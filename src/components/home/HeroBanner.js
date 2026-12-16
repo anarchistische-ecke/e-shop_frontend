@@ -48,6 +48,13 @@ function HeroBanner({
         </h1>
         {description ? <div className="max-w-[44ch] text-sm leading-[1.55] text-muted sm:text-base">{description}</div> : null}
 
+        {featuredProduct ? (
+          <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-primary">
+            <span>{featuredProduct.name}</span>
+            {featuredProduct.priceLabel ? <span className="whitespace-nowrap tabular-nums">{featuredProduct.priceLabel}</span> : null}
+          </p>
+        ) : null}
+
         {actions || (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {ctaText && ctaLink ? <Button as={Link} to={ctaLink}>{ctaText}</Button> : null}
@@ -59,12 +66,6 @@ function HeroBanner({
           </div>
         )}
 
-        {featuredProduct ? (
-          <Link to={featuredProduct.link} className="focus-ring-soft inline-flex min-h-11 max-w-full flex-wrap items-center gap-x-2 text-sm text-primary hover:underline">
-            <span>{featuredProduct.name}</span>
-            {featuredProduct.priceLabel ? <span className="whitespace-nowrap text-muted">{featuredProduct.priceLabel}</span> : null}
-          </Link>
-        ) : null}
         {highlights.length ? (
           <div className="hidden w-full flex-wrap gap-x-4 gap-y-1 border-t border-ink/10 pt-2 text-xs text-muted lg:flex">
             {highlights.slice(0, 3).map((item) => (
