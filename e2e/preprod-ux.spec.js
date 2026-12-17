@@ -162,9 +162,16 @@ test('account reorder adds order items back to cart and RMA creation records sel
 });
 
 test('pickup redirects once, Back restores the unpaid order, closed orders never ask for money', async ({ page }) => {
-  const { stats } = await mockStorefrontApi(page);
-  const paymentUrl = 'https://payments.example.test/checkout';
-  await page.route(paymentUrl, (route) => route.fulfill({ body: 'Local provider' }));
+  const paymentUrl = 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=fixture';
+  const retryUrl = 'https://yoomoney.ru/checkout/payments/v2/contract/sbp?orderId=fixture';
+  const { stats } = await mockStorefrontApi(page, {
+    checkoutResponse: {
+      order: publicOrder,
+      payment: { confirmationType: 'REDIRECT', confirmationUrl: paymentUrl }
+    },
+    payResponse: { confirmationType: 'REDIRECT', confirmationUrl: retryUrl }
+  });
+  await page.route('https://yoomoney.ru/**', (route) => route.fulfill({ body: 'Local provider' }));
   await page.goto('/product/prod-satin-sand/satin-sand');
   await expect(page.locator('main')).not.toContainText('Доставка бесплатно');
   await page.getByRole('button', { name: 'Добавить в корзину' }).click();
@@ -190,6 +197,12 @@ test('pickup redirects once, Back restores the unpaid order, closed orders never
   expect(stats.checkoutPayloads[0].homeAddress).toContain('Пункт выдачи');
   await page.goBack();
   await expect(page).toHaveURL(new RegExp('/order/' + publicOrder.publicToken + '$'));
+  await expect(page.getByText('Заказ ожидает оплаты', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Оплатить/ }).first().click();
+  await expect(page).toHaveURL(retryUrl);
+  expect(stats.checkoutRequests).toBe(1);
+  expect(stats.publicPayRequests).toBe(1);
+  await page.goBack();
   await expect(page.getByText('Заказ ожидает оплаты', { exact: true })).toBeVisible();
   for (const [status, heading] of [['PAID', 'Оплата получена'], ['CANCELLED', 'Заказ отменён'], ['REFUNDED', 'Возврат выполнен']]) {
     await page.route('**/orders/public/' + publicOrder.publicToken, (route) => route.fulfill({

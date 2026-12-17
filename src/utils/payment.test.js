@@ -88,6 +88,23 @@ describe('payment utils', () => {
     expect(hasRedirectPaymentSession(redirectSession)).toBe(true);
   });
 
+  it.each(['contract', 'contract/sbp'])('retains the hosted YooMoney %s redirect from YooKassa', (path) => {
+    const confirmationUrl = `https://yoomoney.ru/checkout/payments/v2/${path}?orderId=fixture%2B123&lang=ru`;
+    const session = normalizePaymentSession({ confirmationType: 'REDIRECT', confirmationUrl });
+    expect(session.confirmationUrl).toBe(confirmationUrl);
+    expect(hasRedirectPaymentSession(session)).toBe(true);
+  });
+
+  it.each([
+    'http://yoomoney.ru/checkout/payments/v2/contract',
+    'https://yoomoney.ru.example.test/checkout/payments/v2/contract',
+    'https://user@yoomoney.ru/checkout/payments/v2/contract',
+    'https://yoomoney.ru:8443/checkout/payments/v2/contract',
+    'https://yoomoney.ru/other'
+  ])('rejects an invalid payment destination %s', (confirmationUrl) => {
+    expect(hasRedirectPaymentSession({ confirmationUrl })).toBe(false);
+  });
+
   it('treats missing payment sessions as empty', () => {
     expect(normalizePaymentSession(null)).toEqual({
       paymentId: '',

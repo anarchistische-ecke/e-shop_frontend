@@ -168,7 +168,9 @@ function paymentRedirect(value) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password) return '';
     const localTest = typeof window === 'undefined' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
-    const provider = url.hostname === 'yookassa.ru' || url.hostname.endsWith('.yookassa.ru');
+    // YooKassa also hosts its card and SBP confirmation pages on YooMoney.
+    const provider = url.hostname === 'yookassa.ru' || url.hostname.endsWith('.yookassa.ru') ||
+      (url.origin === 'https://yoomoney.ru' && url.pathname.startsWith('/checkout/payments/'));
     return provider || (localTest && url.hostname === 'payments.example.test') ? url.href : '';
   } catch {
     return '';
