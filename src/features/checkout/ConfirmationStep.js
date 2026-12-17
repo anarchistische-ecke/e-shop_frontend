@@ -1,4 +1,5 @@
 import React from 'react';
+import PaymentMethods from '../payment/PaymentMethods';
 import { Link } from 'react-router-dom';
 import { usePaymentConfig } from '../../contexts/PaymentConfigContext';
 import { getConfirmationPaymentHint, getPaymentSummaryLabel } from '../../utils/payment';
@@ -11,6 +12,9 @@ function ConfirmationStep({
   customerName,
   phone,
   homeAddress,
+  paymentChoice,
+  saveCard,
+  onSaveCard,
   safeRetryState,
   isSubmitting,
   submitLabel,
@@ -44,11 +48,18 @@ function ConfirmationStep({
             Изменить
           </Button>
         </div>
-        <div className="py-3">
-          <p className="text-xs text-muted">Онлайн-оплата</p>
-          <p className="mt-1 font-semibold">{getPaymentSummaryLabel(paymentConfig)}</p>
-          <p className="mt-1 text-muted">{getConfirmationPaymentHint(paymentConfig)}</p>
-        </div>
+        {paymentChoice?.selected ? (
+          <div className="pt-4">
+            <PaymentMethods choice={paymentChoice} disabled={isSubmitting || Boolean(safeRetryState)}
+              saveCard={saveCard} onSaveCard={onSaveCard} />
+          </div>
+        ) : (
+          <div className="py-3">
+            <p className="text-xs text-muted">Онлайн-оплата</p>
+            <p className="mt-1 font-semibold">{getPaymentSummaryLabel(paymentConfig)}</p>
+            <p className="mt-1 text-muted">{getConfirmationPaymentHint(paymentConfig)}</p>
+          </div>
+        )}
       </div>
 
       {safeRetryState ? (

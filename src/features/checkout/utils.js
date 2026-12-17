@@ -48,6 +48,7 @@ export function buildCheckoutAttemptSignature({
   returnUrl,
   orderPageUrl,
   confirmationMode,
+  paymentMethod,
   savePaymentMethod
 } = {}) {
   return [
@@ -56,6 +57,7 @@ export function buildCheckoutAttemptSignature({
     normalizeValue(returnUrl),
     normalizeValue(orderPageUrl),
     normalizeValue(confirmationMode),
+    ...(paymentMethod ? [paymentMethod] : []),
     savePaymentMethod ? '1' : '0',
     normalizeValue(customerName),
     normalizeValue(phone),

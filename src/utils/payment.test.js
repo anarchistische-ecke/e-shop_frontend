@@ -37,6 +37,7 @@ describe('payment utils', () => {
       supportsEmbedded: true,
       widgetScriptUrl: 'https://yookassa.ru/checkout-widget/v1/checkout-widget.js',
       methods: ['CARD', 'SBP'],
+      methodSelection: false,
       fullPrepayment: true,
       splitPaymentsEnabled: false,
       cashOnDeliveryEnabled: false,

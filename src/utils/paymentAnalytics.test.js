@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { recordPaymentSession, trackReturnedPurchase } from './paymentAnalytics';
-import { trackEcommerce, trackGoal } from './metrika';
+import { recordPaymentSession, trackReturnedPurchase, trackPaymentStart } from './paymentAnalytics';
+import { trackEcommerce, trackGoal, trackParams } from './metrika';
 import { canPayOrder, hasRedirectPaymentSession } from './payment';
 import { getOrderTimeline, getOrderTrackingInfo } from './orderStatus';
 
@@ -9,8 +9,10 @@ vi.mock('./metrika', () => ({
   METRIKA_GOALS: {
     PAYMENT_SESSION_SUCCESS: 'payment_session_success',
     PAYMENT_SESSION_FAILURE: 'payment_session_failure',
+    PAYMENT_METHOD_START: 'payment_method_start',
     PURCHASE: 'purchase'
   },
+  trackParams: vi.fn(),
   trackGoal: vi.fn(),
   trackEcommerce: vi.fn()
 }));
@@ -39,6 +41,16 @@ describe('payment lifecycle', () => {
     trackReturnedPurchase(paid);
     expect(trackEcommerce).toHaveBeenCalledTimes(1);
     expect(trackGoal.mock.calls.filter(([name]) => name === 'purchase')).toHaveLength(1);
+  });
+
+  it('records the submitted choice and carries it through a browser return', () => {
+    trackPaymentStart('SBERPAY', 'checkout');
+    expect(trackParams).toHaveBeenCalledWith({ checkout_payment_method: 'sberpay' });
+    expect(trackGoal).toHaveBeenCalledWith('payment_method_start', { source: 'checkout', payment_method: 'sberpay' });
+    recordPaymentSession(order, redirect, 'checkout', 'SBERPAY');
+    trackReturnedPurchase({ ...order, status: 'PAID' });
+    expect(trackGoal).toHaveBeenCalledWith('purchase', expect.objectContaining({ payment_method: 'sberpay' }));
+    expect(trackGoal).not.toHaveBeenCalledWith('purchase_paid', expect.anything());
   });
 
   it('rejects unusable sessions and does not infer a payment from a receipt visit', () => {

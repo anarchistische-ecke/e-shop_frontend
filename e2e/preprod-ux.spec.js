@@ -214,3 +214,64 @@ test('pickup redirects once, Back restores the unpaid order, closed orders never
     if (status !== 'PAID') await expect(page.locator('main')).not.toContainText('Оплата получена');
   }
 });
+
+const methodConfig = {
+  providerCode: 'YOOKASSA', providerName: 'YooKassa', methodSelection: true, confirmationMode: 'REDIRECT',
+  methods: ['SBP', 'CARD', 'SBERPAY', 'YOOMONEY'], supportsEmbedded: false
+};
+
+for (const [code, path] of Object.entries({
+  SBP: 'checkout/payments/sbp',
+  CARD: 'payments/external/confirmation',
+  SBERPAY: 'api-pages/v2/payment-confirm/epl',
+  YOOMONEY: 'payments/internal/confirmation'
+})) {
+  test('direct method checkout ' + code, async ({ page }) => {
+    const confirmationUrl = 'https://yoomoney.ru/' + path + '?orderId=fixture';
+    const { stats } = await mockStorefrontApi(page, {
+      paymentProvider: methodConfig,
+      checkoutResponse: { order: publicOrder, payment: { confirmationType: 'REDIRECT', confirmationUrl } }
+    });
+    await page.route('https://yoomoney.ru/**', (route) => route.fulfill({ body: 'Local provider' }));
+    await page.goto('/product/prod-satin-sand/satin-sand');
+    await page.getByRole('button', { name: 'Добавить в корзину' }).click();
+    await page.getByRole('link', { name: 'Открыть корзину' }).click();
+    await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
+    await completeCheckoutForm(page);
+    const form = page.locator('#checkout-form');
+    await expect(form.locator('[name="paymentMethod"]')).toHaveCount(4);
+    await expect(form.locator('[value="SBP"]')).toBeChecked();
+    const chosen = form.locator('[value="' + code + '"]');
+    await chosen.check();
+    await expect(chosen).toBeChecked();
+    await expect(page.getByText('Сохранить карту для будущих покупок')).toHaveCount(0);
+    await form.getByRole('button', { name: /^Оплатить/ }).click();
+    await expect(page).toHaveURL(confirmationUrl);
+    expect(stats.checkoutRequests).toBe(1);
+    expect(stats.checkoutPayloads[0]).toMatchObject({ paymentMethod: code, savePaymentMethod: false });
+    expect(stats.publicPayRequests).toBe(0);
+  });
+}
+
+test('direct method for manager order, then resume only while payment is active', async ({ page }) => {
+  const confirmationUrl = 'https://yoomoney.ru/payments/internal/confirmation?orderId=fixture';
+  const { stats } = await mockStorefrontApi(page, {
+    paymentProvider: methodConfig, payResponse: { confirmationType: 'REDIRECT', confirmationUrl }
+  });
+  await page.route('https://yoomoney.ru/**', (route) => route.fulfill({ body: 'Local provider' }));
+  const orderPath = '/pay/' + publicOrder.publicToken;
+  await page.goto(orderPath);
+  await page.locator('[name="paymentMethod"][value="YOOMONEY"]').check();
+  await page.getByRole('button', { name: /^Оплатить/ }).first().click();
+  await expect(page).toHaveURL(confirmationUrl);
+  expect(stats.publicPayPayloads[0].paymentMethod).toBe('YOOMONEY');
+  await page.route('**/orders/public/' + publicOrder.publicToken, (route) => route.fulfill({
+    json: { ...publicOrder, paymentSummary: { status: 'PENDING' } }
+  }));
+  await page.goto(orderPath);
+  await expect(page.getByText('Заказ ожидает оплаты')).toBeVisible();
+  await expect(page.locator('[name="paymentMethod"]')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Оплатить/ }).first().click();
+  await expect(page).toHaveURL(confirmationUrl);
+  expect(stats.publicPayPayloads[1].paymentMethod).toBeUndefined();
+});

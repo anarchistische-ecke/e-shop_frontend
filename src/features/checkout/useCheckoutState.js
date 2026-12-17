@@ -1,4 +1,5 @@
-import { recordPaymentSession } from '../../utils/paymentAnalytics';
+import { usePaymentChoice } from '../payment/PaymentMethods';
+import { recordPaymentSession, trackPaymentStart } from '../../utils/paymentAnalytics';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CartContext } from '../../contexts/CartContext';
@@ -210,6 +211,13 @@ export function useCheckoutState() {
   );
 
   const payableTotal = total;
+  const paymentChoice = usePaymentChoice(paymentConfig, payableTotal, 'checkout', formDraft.paymentMethod,
+    !(safeRetryState && initialAttempt.key && !formDraft.paymentMethod));
+  // Preserve the original payload while restoring a timed-out attempt or loading config.
+  const paymentMethod = safeRetryState && initialAttempt.key === attempt.key
+    ? formDraft.paymentMethod
+    : paymentChoice.selected?.code || (!isPaymentConfigLoaded ? formDraft.paymentMethod : undefined);
+  const saveCard = isAuthenticated && savePaymentMethod && (!paymentMethod || paymentMethod === 'CARD');
   const deliveryLabel = ORDER_DELIVERY_LABEL;
   const confirmationDeliveryLabel = homeAddress.trim() || 'Адрес не указан';
 
@@ -241,6 +249,7 @@ export function useCheckoutState() {
         homeAddress,
         addressParts,
         fieldErrors,
+        paymentMethod,
         savePaymentMethod,
         expressMessage
       },
@@ -263,6 +272,7 @@ export function useCheckoutState() {
       liveItems,
       phone,
       safeRetryState,
+      paymentMethod,
       savePaymentMethod
     ]
   );
@@ -346,7 +356,8 @@ export function useCheckoutState() {
       returnUrl: buildAbsoluteAppUrl('/order/{token}'),
       orderPageUrl: buildAbsoluteAppUrl('/order/{token}'),
       confirmationMode: isPaymentConfigLoaded ? paymentConfig.confirmationMode : undefined,
-      savePaymentMethod: isAuthenticated ? savePaymentMethod : false
+      paymentMethod,
+      savePaymentMethod: saveCard
     });
   }, [
     customerName,
@@ -356,16 +367,18 @@ export function useCheckoutState() {
     isAuthenticated,
     isPaymentConfigLoaded,
     paymentConfig.confirmationMode,
+    paymentMethod,
+    saveCard,
     phone,
     savePaymentMethod
   ]);
 
   useEffect(() => {
-    if (!safeRetryState || !attempt.signature) return;
+    if (!isPaymentConfigLoaded || !safeRetryState || !attempt.signature) return;
     if (currentAttemptSignature !== attempt.signature) {
       setSafeRetryState(null);
     }
-  }, [attempt.signature, currentAttemptSignature, safeRetryState]);
+  }, [attempt.signature, currentAttemptSignature, isPaymentConfigLoaded, safeRetryState]);
 
   const clearFieldError = useCallback((field) => {
     setFieldErrors((prev) => {
@@ -501,7 +514,8 @@ export function useCheckoutState() {
       orderPageUrl: buildAbsoluteAppUrl('/order/{token}'),
       accountRedirectUrl: buildAbsoluteAppUrl('/account?order={orderId}#orders'),
       confirmationMode: isPaymentConfigLoaded ? paymentConfig.confirmationMode : undefined,
-      savePaymentMethod: isAuthenticated ? savePaymentMethod : false,
+      paymentMethod,
+      savePaymentMethod: saveCard,
       addressParts: deliveryAddress(addressParts),
       analyticsAttribution: getAttributionSnapshot()
     };
@@ -518,7 +532,9 @@ export function useCheckoutState() {
     setSafeRetryState(null);
     setSubmitPhase('submitting');
     setIsSubmitting(true);
+    trackPaymentStart(paymentMethod, 'checkout');
     trackGoal(METRIKA_GOALS.CHECKOUT_SUBMIT, {
+      payment_method: paymentMethod?.toLowerCase(),
       cart_items: itemsCount,
       cart_total: Math.round(payableTotal),
       retrying
@@ -560,9 +576,10 @@ export function useCheckoutState() {
         paymentSession
       });
 
-      const ready = recordPaymentSession(order, paymentSession, 'checkout');
+      const ready = recordPaymentSession(order, paymentSession, 'checkout', paymentMethod);
       trackGoal(METRIKA_GOALS.CHECKOUT_PAYMENT_RESULT, {
         outcome: ready ? 'success' : 'missing_session',
+        payment_method: paymentMethod?.toLowerCase(),
         delivery_type: addressParts.method === 'pickup' ? 'PICKUP' : 'COURIER',
         cart_total: Math.round(payableTotal),
         account_status: response?.account?.status || ''
@@ -589,7 +606,7 @@ export function useCheckoutState() {
       return;
     } catch (err) {
       if (!completedOrder.current && (!isApiRequestError(err) || err?.status >= 500)) {
-        recordPaymentSession(null, null, 'checkout');
+        recordPaymentSession(null, null, 'checkout', paymentMethod);
       }
       console.error('Checkout failed:', err);
       trackGoal(METRIKA_GOALS.CHECKOUT_PAYMENT_RESULT, {
@@ -686,6 +703,8 @@ export function useCheckoutState() {
     navigate,
     payableTotal,
     paymentConfig.confirmationMode,
+    paymentMethod,
+    saveCard,
     phone,
     refreshPricing,
     savePaymentMethod,
@@ -730,6 +749,7 @@ export function useCheckoutState() {
     updateAddressPart,
     topNotification,
     isSubmitting,
+    paymentChoice,
     savePaymentMethod,
     setSavePaymentMethod,
     expressMessage,

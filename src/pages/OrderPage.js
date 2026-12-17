@@ -1,5 +1,6 @@
+import PaymentMethods, { usePaymentChoice } from '../features/payment/PaymentMethods';
 import { formatOrderStatus, getOrderTimeline, getOrderTrackingInfo } from '../utils/orderStatus';
-import { recordPaymentSession, trackReturnedPurchase } from '../utils/paymentAnalytics';
+import { recordPaymentSession, trackReturnedPurchase, trackPaymentStart } from '../utils/paymentAnalytics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { getPublicOrder, payPublicOrder, refreshPublicOrderPayment, requestMagicLink } from '../api';
@@ -218,6 +219,10 @@ function OrderPage() {
     }
   }, [order]);
 
+  const paymentChoice = usePaymentChoice(paymentConfig, total, 'order', '',
+    canPayOrder(order) && !order?.paymentSummary && !order?.paymentId);
+  const paymentMethod = paymentChoice.selected?.code;
+
   const handlePay = async () => {
     if (!canPayOrder(order) || paymentInFlight.current) return;
     if (!receiptEmail.trim()) {
@@ -234,7 +239,9 @@ function OrderPage() {
     setIsPaying(true);
     setStatus(null);
     try {
+      trackPaymentStart(paymentMethod, 'order');
       const response = await payPublicOrder({
+        paymentMethod,
         token,
         receiptEmail: receiptEmail.trim(),
         returnUrl: orderReturnUrl,
@@ -244,7 +251,7 @@ function OrderPage() {
       const nextPaymentSession = normalizePaymentSession(response, {
         returnUrl: orderReturnUrl
       });
-      const ready = recordPaymentSession(order, nextPaymentSession, 'order');
+      const ready = recordPaymentSession(order, nextPaymentSession, 'order', paymentMethod);
       if (ready && (order.managerSubject || order.managerName || order.createdByManager)) {
         trackGoal(METRIKA_GOALS.MANAGER_LINK_PAYMENT_STARTED, {
           order_id: order.id,
@@ -273,7 +280,7 @@ function OrderPage() {
         }
       }));
     } catch (err) {
-      recordPaymentSession(order, null, 'order');
+      recordPaymentSession(order, null, 'order', paymentMethod);
       console.error('Payment creation failed:', err);
       setPaymentSession(null);
       setStatus(createNotification({
@@ -619,6 +626,7 @@ function OrderPage() {
                     />
                   ) : (
                     <>
+                      <PaymentMethods choice={paymentChoice} disabled={isPaying} />
                       <Button ref={inlinePayRef} block onClick={handlePay} disabled={isPaying}>
                         {isPaying
                           ? `Открываем ${paymentConfig.providerName}…`
@@ -660,7 +668,7 @@ function OrderPage() {
           </aside>
         </div>
       </div>
-      {canPay && order.receiptEmail && !showEmbeddedPayment && !payVisible ? (
+      {canPay && order.receiptEmail && !paymentMethod && !showEmbeddedPayment && !payVisible ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/92 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-18px_36px_rgba(43,39,34,0.12)] backdrop-blur lg:hidden">
           <div className="page-shell py-2.5">
             <Button block onClick={handlePay} disabled={isPaying}>

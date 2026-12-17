@@ -10,6 +10,7 @@ export const FALLBACK_PAYMENT_CONFIG = {
   supportsEmbedded: false,
   widgetScriptUrl: 'https://yookassa.ru/checkout-widget/v1/checkout-widget.js',
   methods: ['CARD', 'SBP'],
+  methodSelection: false,
   fullPrepayment: true,
   splitPaymentsEnabled: false,
   cashOnDeliveryEnabled: false,
@@ -70,6 +71,7 @@ export function normalizePaymentConfig(config = {}) {
     supportsEmbedded,
     widgetScriptUrl,
     methods,
+    methodSelection: config.methodSelection === true && confirmationMode === 'REDIRECT' && providerCode === 'YOOKASSA',
     fullPrepayment: config.fullPrepayment !== false,
     splitPaymentsEnabled: config.splitPaymentsEnabled === true,
     cashOnDeliveryEnabled: config.cashOnDeliveryEnabled === true,
@@ -170,7 +172,9 @@ function paymentRedirect(value) {
     const localTest = typeof window === 'undefined' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
     // YooKassa also hosts its card and SBP confirmation pages on YooMoney.
     const provider = url.hostname === 'yookassa.ru' || url.hostname.endsWith('.yookassa.ru') ||
-      (url.origin === 'https://yoomoney.ru' && url.pathname.startsWith('/checkout/payments/'));
+      (url.origin === 'https://yoomoney.ru' && [
+        '/checkout/payments/', '/payments/external/', '/payments/internal/', '/api-pages/v2/payment-confirm/'
+      ].some((prefix) => url.pathname.startsWith(prefix)));
     return provider || (localTest && url.hostname === 'payments.example.test') ? url.href : '';
   } catch {
     return '';

@@ -1,5 +1,6 @@
+import PaymentMethods, { usePaymentChoice } from '../features/payment/PaymentMethods';
 import { formatOrderStatus, getOrderStatusMeta, getOrderTimeline, getOrderTrackingInfo } from '../utils/orderStatus';
-import { recordPaymentSession, trackReturnedPurchase } from '../utils/paymentAnalytics';
+import { recordPaymentSession, trackReturnedPurchase, trackPaymentStart } from '../utils/paymentAnalytics';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -320,6 +321,10 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
     returnUrl
   ]);
 
+  const paymentChoice = usePaymentChoice(paymentConfig, getAccountOrderTotal(order), 'account', '',
+    canPayOrder(order) && !order?.paymentSummary && !order?.paymentId);
+  const paymentMethod = paymentChoice.selected?.code;
+
   const createFreshPayment = async () => {
     if (!token) {
       setStatus(createNotification({
@@ -342,7 +347,9 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
     setIsPaying(true);
     setStatus(null);
     try {
+      trackPaymentStart(paymentMethod, 'account');
       const response = await payPublicOrder({
+        paymentMethod,
         token,
         receiptEmail: email,
         returnUrl,
@@ -350,7 +357,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
         analyticsAttribution: getAttributionSnapshot()
       });
       const nextSession = normalizePaymentSession(response, { returnUrl });
-      recordPaymentSession(order, nextSession, 'account');
+      recordPaymentSession(order, nextSession, 'account', paymentMethod);
       setPaymentSession(nextSession);
       if (hasEmbeddedPaymentSession(nextSession)) {
         return;
@@ -365,7 +372,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
         message: 'Проверьте статус оплаты или попробуйте запросить ссылку ещё раз.'
       }));
     } catch (err) {
-      recordPaymentSession(order, null, 'account');
+      recordPaymentSession(order, null, 'account', paymentMethod);
       console.error('Payment creation failed:', err);
       setStatus(createNotification({
         type: 'error',
@@ -461,6 +468,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
           />
         </label>
       ) : null}
+      <PaymentMethods choice={paymentChoice} disabled={isPaying} />
       {showEmbeddedPayment ? (
         <EmbeddedPaymentPanel
           paymentConfig={paymentConfig}

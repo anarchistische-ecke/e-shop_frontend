@@ -29,7 +29,7 @@ function CheckoutFlow({ checkout }) {
     const threshold = 0.99;
     const observer = new window.IntersectionObserver(([entry]) => {
       setVisibleActionKey(entry.intersectionRatio >= threshold ? primaryActionKey : '');
-    }, { threshold, rootMargin: '-12px 0px -96px 0px' });
+    }, { threshold, rootMargin: '-8px 0px -8px 0px' });
     observer.observe(primaryAction);
     return () => observer.disconnect();
   }, [primaryActionKey]);
@@ -89,6 +89,9 @@ function CheckoutFlow({ checkout }) {
               customerName={checkout.customerName}
               phone={checkout.phone}
               homeAddress={checkout.homeAddress}
+              paymentChoice={checkout.paymentChoice}
+              saveCard={checkout.savePaymentMethod}
+              onSaveCard={checkout.isAuthenticated ? checkout.setSavePaymentMethod : undefined}
               safeRetryState={checkout.safeRetryState}
               isSubmitting={checkout.isSubmitting}
               submitLabel={checkout.submitLabel}
@@ -104,6 +107,7 @@ function CheckoutFlow({ checkout }) {
                 customerName={checkout.customerName}
                 phone={checkout.phone}
                 savePaymentMethod={checkout.savePaymentMethod}
+                saveCardOnReview={Boolean(checkout.paymentChoice?.selected)}
                 isAuthenticated={checkout.isAuthenticated}
                 fieldErrors={checkout.fieldErrors}
                 onEmailChange={(value) => {
@@ -190,7 +194,9 @@ function CheckoutFlow({ checkout }) {
               disabled={checkout.isSubmitting}
               aria-describedby="mobile-checkout-delivery-note"
             >
-              {isReview && !checkout.safeRetryState && !checkout.isSubmitting ? 'Оплатить' : checkout.submitLabel}
+              {isReview && !checkout.safeRetryState && !checkout.isSubmitting
+                ? ({ SBP: 'Оплатить СБП', CARD: 'Оплатить картой', SBERPAY: 'Оплатить SberPay', YOOMONEY: 'Оплатить ЮMoney' })[checkout.paymentChoice?.selected?.code] || 'Оплатить'
+                : checkout.submitLabel}
             </Button>
           </div>
         </div>

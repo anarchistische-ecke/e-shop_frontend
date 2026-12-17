@@ -4,6 +4,14 @@ import {
 } from './utils';
 
 describe('checkout attempt helpers', () => {
+  it('binds a payment choice to the retry signature while preserving legacy signatures', () => {
+    const original = buildCheckoutAttemptSignature({ cartId: 'cart' });
+    const card = buildCheckoutAttemptSignature({ cartId: 'cart', paymentMethod: 'CARD' });
+    const sbp = buildCheckoutAttemptSignature({ cartId: 'cart', paymentMethod: 'SBP' });
+    expect(card).not.toBe(sbp);
+    expect(original).not.toBe(card);
+    expect(original).toEqual(buildCheckoutAttemptSignature({ cartId: 'cart', paymentMethod: undefined }));
+  });
   it('reuses the same idempotency key for the same payload signature', () => {
     const signature = buildCheckoutAttemptSignature({
       cartId: 'cart-1',

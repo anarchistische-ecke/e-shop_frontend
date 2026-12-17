@@ -7,6 +7,7 @@ function ContactStep({
   customerName,
   phone,
   savePaymentMethod,
+  saveCardOnReview,
   isAuthenticated,
   fieldErrors,
   onEmailChange,
@@ -81,7 +82,7 @@ function ContactStep({
         </div>
       </div>
 
-      {isAuthenticated ? (
+      {isAuthenticated && !saveCardOnReview ? (
         <label className="mt-3 flex min-h-11 items-center gap-3 text-sm text-ink">
           <input
             type="checkbox"

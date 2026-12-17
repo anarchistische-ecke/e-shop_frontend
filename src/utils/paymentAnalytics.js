@@ -1,19 +1,27 @@
-import { METRIKA_GOALS, trackEcommerce, trackGoal } from './metrika';
+import { METRIKA_GOALS, trackEcommerce, trackGoal, trackParams } from './metrika';
 import { moneyToNumber } from './product';
 import { hasEmbeddedPaymentSession, hasRedirectPaymentSession } from './payment';
 
 const intentKey = (id) => 'payment-intent:' + id;
 const maxAge = 24 * 60 * 60 * 1000;
 
-export function recordPaymentSession(order, session, source) {
+export function trackPaymentStart(method, source) {
+  if (!method) return;
+  const payment_method = method.toLowerCase();
+  trackParams({ checkout_payment_method: payment_method });
+  trackGoal(METRIKA_GOALS.PAYMENT_METHOD_START, { payment_method, source });
+}
+
+export function recordPaymentSession(order, session, source, method) {
   const usable = hasEmbeddedPaymentSession(session) || hasRedirectPaymentSession(session);
   if (usable && order?.id) {
     try {
+      if (method) window.sessionStorage.setItem(intentKey(order.id) + ':method', method.toLowerCase());
       window.sessionStorage.setItem(intentKey(order.id), String(Date.now()));
     } catch { /* A browser with storage disabled can still pay. */ }
   }
   trackGoal(usable ? METRIKA_GOALS.PAYMENT_SESSION_SUCCESS : METRIKA_GOALS.PAYMENT_SESSION_FAILURE, {
-    source, payment_mode: session?.confirmationType || 'unknown'
+    source, payment_method: method?.toLowerCase(), payment_mode: session?.confirmationType || 'unknown'
   });
   return usable;
 }
@@ -22,10 +30,13 @@ export function recordPaymentSession(order, session, source) {
 export function trackReturnedPurchase(order) {
   if (!order?.id || !['PAID', 'PROCESSING', 'SHIPPED', 'READY_FOR_PICKUP', 'DELIVERED', 'RECEIVED', 'COMPLETED'].includes(order.status)) return;
   if (order.status !== 'PAID' && order.paymentSummary?.status !== 'COMPLETED') return;
+  let paymentMethod;
   try {
     const key = intentKey(order.id);
     const started = Number(window.sessionStorage.getItem(key));
     if (!started) return;
+    paymentMethod = window.sessionStorage.getItem(key + ':method');
+    window.sessionStorage.removeItem(key + ':method');
     window.sessionStorage.removeItem(key);
     if (Date.now() - started > maxAge) return;
     const sent = 'payment-recorded:' + order.id;
@@ -50,6 +61,7 @@ export function trackReturnedPurchase(order) {
   });
   trackGoal(METRIKA_GOALS.PURCHASE, {
     order_id: order.id,
+    payment_method: paymentMethod,
     total: Math.round(moneyToNumber(order.totalAmount || order.total)),
     items: orderItems.length,
   });
