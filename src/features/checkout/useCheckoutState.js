@@ -1,3 +1,4 @@
+import { paymentRequestOptions } from '../payment/widget';
 import { usePaymentChoice } from '../payment/PaymentMethods';
 import { recordPaymentSession, trackPaymentStart } from '../../utils/paymentAnalytics';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -543,8 +544,16 @@ export function useCheckoutState() {
     const timeoutController = createTimeoutController(CHECKOUT_REQUEST_TIMEOUT_MS);
 
     try {
+      // Keep the exact same provider mode when retrying an interrupted request,
+      // including redirect attempts created before widget support.
+      const options = await paymentRequestOptions(isPaymentConfigLoaded ? paymentConfig : null, paymentMethod, {
+        saveCard,
+        existingMode: nextAttempt === attempt ? attempt.paymentMode || payload.confirmationMode : undefined
+      });
+      setAttempt(prev => ({ ...prev, paymentMode: options.confirmationMode }));
       const response = await checkoutCart({
         ...payload,
+        ...options,
         idempotencyKey: nextAttempt.key,
         signal: timeoutController.signal
       });
@@ -594,6 +603,7 @@ export function useCheckoutState() {
           postCheckout: true,
           bootstrapSaved: Boolean(savedBootstrap),
           openEmbeddedPayment: hasEmbeddedPaymentSession(paymentSession),
+          paymentMethod,
           paymentSession
         }
       });
@@ -702,7 +712,7 @@ export function useCheckoutState() {
     items.length,
     navigate,
     payableTotal,
-    paymentConfig.confirmationMode,
+    paymentConfig,
     paymentMethod,
     saveCard,
     phone,

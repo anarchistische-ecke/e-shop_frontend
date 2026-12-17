@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import PaymentMethods from './PaymentMethods';
 import NotificationBanner from '../../components/NotificationBanner';
 import { Button, Card } from '../../components/ui';
 import { createNotification } from '../../utils/notifications';
@@ -18,7 +19,11 @@ function createWidgetNotification(error, providerName) {
   });
 }
 
+const widgetMethods = { SBP: 'sbp', CARD: 'bank_card', SBERPAY: 'sberbank', YOOMONEY: 'yoo_money' };
+
 function EmbeddedPaymentPanel({
+  paymentChoice,
+  amountLabel,
   paymentConfig,
   paymentSession,
   isStarting = false,
@@ -33,6 +38,8 @@ function EmbeddedPaymentPanel({
   const [widgetState, setWidgetState] = useState('idle');
   const [widgetError, setWidgetError] = useState(null);
 
+  const [useStandardForm, setUseStandardForm] = useState(false);
+  const method = useStandardForm ? undefined : widgetMethods[paymentChoice?.selected?.code];
   const providerName = paymentConfig?.providerName || 'платёжного партнёра';
   const canRenderWidget = Boolean(
     paymentSession?.confirmationToken &&
@@ -70,8 +77,20 @@ function EmbeddedPaymentPanel({
     setWidgetState('loading');
     setWidgetError(null);
 
+    const handleError = (error) => {
+      if (!active) return;
+      // Some shops/devices have no individual widget for the requested method.
+      // Keep the same token and let YooKassa display its full form in that case.
+      if (method) {
+        setUseStandardForm(true);
+        return;
+      }
+      setWidgetState('error');
+      setWidgetError(createWidgetNotification(error, providerName));
+    };
+
     loadPaymentWidgetScript(paymentConfig?.widgetScriptUrl)
-      .then((WidgetConstructor) => {
+      .then(async (WidgetConstructor) => {
         if (!active) {
           return;
         }
@@ -79,28 +98,17 @@ function EmbeddedPaymentPanel({
         mountedWidget = new WidgetConstructor({
           confirmation_token: paymentSession.confirmationToken,
           return_url: paymentSession.returnUrl,
-          error_callback: (error) => {
-            if (!active) {
-              return;
-            }
-            setWidgetState('error');
-            setWidgetError(createWidgetNotification(error, providerName));
-          }
+          ...(method ? { customization: { payment_methods: [method] } } : {}),
+          error_callback: handleError
         });
         widgetRef.current = mountedWidget;
-        mountedWidget.render(containerId);
+        await mountedWidget.render(containerId);
         if (!active) {
           return;
         }
         setWidgetState('ready');
       })
-      .catch((error) => {
-        if (!active) {
-          return;
-        }
-        setWidgetState('error');
-        setWidgetError(createWidgetNotification(error, providerName));
-      });
+      .catch(handleError);
 
     return () => {
       active = false;
@@ -118,6 +126,7 @@ function EmbeddedPaymentPanel({
     };
   }, [
     canRenderWidget,
+    method,
     containerId,
     paymentConfig?.widgetScriptUrl,
     paymentSession?.confirmationToken,
@@ -130,16 +139,13 @@ function EmbeddedPaymentPanel({
     <Card
       id="embedded-payment-panel"
       variant="soft"
-      padding="md"
-      className={`border-primary/20 ${className}`.trim()}
+      padding="sm"
+      className={`min-w-0 scroll-mt-[calc(var(--site-header-height)+1rem)] border-primary/20 ${className}`.trim()}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-[0.18em] text-muted">Защищённая форма оплаты</p>
-          <h3 className="mt-1 text-xl font-semibold">{providerName}</h3>
-          <p className="mt-1 text-sm text-muted">
-            Оплата проходит внутри приложения, но чувствительные данные обрабатывает платёжный провайдер.
-          </p>
+          <h3 className="mt-1 text-xl font-semibold">{amountLabel || providerName}</h3>
         </div>
         {paymentSession?.paymentId ? (
           <span className="rounded-full border border-ink/10 bg-white/85 px-3 py-1 text-xs text-muted">
@@ -148,11 +154,16 @@ function EmbeddedPaymentPanel({
         ) : null}
       </div>
 
+      {method ? (
+        <PaymentMethods compact choice={paymentChoice} disabled={isStarting} />
+      ) : useStandardForm ? (
+        <p role="status" className="mt-2 text-sm">Выберите доступный способ в форме ЮKassa ниже.</p>
+      ) : null}
       {widgetError ? (
         <NotificationBanner notification={widgetError} className="mt-4" />
       ) : null}
 
-      <div className="mt-4 rounded-[1.5rem] border border-ink/10 bg-white/95 p-4 shadow-[0_18px_40px_rgba(43,39,34,0.08)]">
+      <div className="mt-2 min-w-0 rounded-xl bg-white sm:p-2">
         {(widgetState === 'loading' || widgetState === 'rendering' || isStarting) ? (
           <div className="mb-4 rounded-2xl border border-dashed border-primary/25 bg-primary/5 px-4 py-3 text-sm text-ink/80">
             {isStarting
@@ -165,7 +176,7 @@ function EmbeddedPaymentPanel({
           id={containerId}
           aria-live="polite"
           aria-busy={widgetState === 'loading' || widgetState === 'rendering'}
-          className="min-h-[320px]"
+          className={widgetError ? 'hidden' : 'min-h-[220px]'}
         />
 
         <div className="mt-4 space-y-2 text-xs text-muted">
@@ -175,7 +186,7 @@ function EmbeddedPaymentPanel({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button
+        {widgetError && <Button
           variant="secondary"
           onClick={() => {
             setWidgetError(null);
@@ -184,10 +195,10 @@ function EmbeddedPaymentPanel({
           disabled={isStarting}
         >
           Попробовать форму ещё раз
-        </Button>
-        {typeof onRequestNewSession === 'function' ? (
+        </Button>}
+        {widgetError && typeof onRequestNewSession === 'function' ? (
           <Button variant="ghost" onClick={onRequestNewSession} disabled={isStarting}>
-            Запросить новую форму
+            Проверить доступность формы
           </Button>
         ) : null}
         {typeof onRefreshStatus === 'function' ? (

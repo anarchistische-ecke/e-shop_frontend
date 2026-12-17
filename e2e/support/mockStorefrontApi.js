@@ -564,6 +564,8 @@ async function mockStorefrontApi(page, overrides = {}) {
                 throw new Error('Missing widget container');
               }
               root.innerHTML = '<div data-testid="mock-yookassa-widget" style="padding:16px;border:1px solid #d6cdc4;border-radius:16px;background:#fff;"><p style="margin:0 0 12px 0;font:600 14px sans-serif;">ТестКасса Защищённая форма</p><button type="button" data-testid="mock-yookassa-pay-button" style="min-height:44px;padding:10px 16px;border-radius:999px;background:#b65b4a;color:#fff;border:none;">Оплатить</button></div>';
+              root.firstElementChild.dataset.method = config.customization?.payment_methods?.[0] || 'all';
+              root.firstElementChild.dataset.fixtureToken = config.confirmation_token;
               root.querySelector('[data-testid="mock-yookassa-pay-button"]').addEventListener('click', function() {
                 window.location.assign(config.return_url);
               });

@@ -275,3 +275,86 @@ test('direct method for manager order, then resume only while payment is active'
   await expect(page).toHaveURL(confirmationUrl);
   expect(stats.publicPayPayloads[1].paymentMethod).toBeUndefined();
 });
+
+const switchConfig = { ...methodConfig, supportsEmbedded: true };
+const widgetPayment = { confirmationType: 'EMBEDDED', confirmationToken: 'fixture-token', paymentId: 'one-payment' };
+const widgetOrder = { ...publicOrder, paymentId: widgetPayment.paymentId, paymentSummary: { status: 'PENDING', confirmationType: 'EMBEDDED' } };
+
+test('СБП to card and wallet on the same pending order, including after a return', async ({ page }) => {
+  const { stats } = await mockStorefrontApi(page, {
+    paymentProvider: switchConfig, publicOrder: widgetOrder,
+    checkoutResponse: { order: widgetOrder, payment: widgetPayment }, payResponse: widgetPayment
+  });
+  await page.goto('/product/prod-satin-sand/satin-sand');
+  await page.getByRole('button', { name: 'Добавить в корзину' }).click();
+  await page.getByRole('link', { name: 'Открыть корзину' }).click();
+  await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
+  await completeCheckoutForm(page);
+  await page.locator('#checkout-form').getByRole('button', { name: /^Оплатить/ }).click();
+  const widget = page.getByTestId('mock-yookassa-widget');
+  await expect(widget).toHaveAttribute('data-method', 'sbp');
+  expect(stats.checkoutPayloads[0].confirmationMode).toBe('EMBEDDED');
+  expect(stats.checkoutPayloads[0].paymentMethod).toBeUndefined();
+  for (const [code, method] of Object.entries({ CARD: 'bank_card', SBERPAY: 'sberbank', YOOMONEY: 'yoo_money', SBP: 'sbp' })) {
+    await page.locator('[name="paymentMethod"][value="' + code + '"]').check();
+    await expect(widget).toHaveAttribute('data-method', method);
+    await expect(widget).toHaveAttribute('data-fixture-token', 'fixture-token');
+  }
+  expect(stats.publicPayRequests).toBe(0);
+  expect(stats.checkoutRequests).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.goto('/cart');
+  await page.goto('/order/' + publicOrder.publicToken);
+  await expect(widget).toHaveCount(0);
+  await page.locator('[name="paymentMethod"][value="CARD"]').check();
+  await page.getByRole('button', { name: /^Оплатить/ }).first().click();
+  await expect(widget).toHaveAttribute('data-method', 'bank_card');
+  expect(stats.publicPayRequests).toBe(1);
+  expect(stats.publicPayPayloads[0].confirmationMode).toBe('EMBEDDED');
+  expect(stats.publicPayPayloads[0].paymentMethod).toBeUndefined();
+  await page.locator('[name="paymentMethod"][value="SBP"]').check();
+  await expect(widget).toHaveAttribute('data-method', 'sbp');
+  expect(stats.publicPayRequests).toBe(1);
+});
+
+test('a live redirect never starts a parallel payment, cancelled links can restore the basket', async ({ page }) => {
+  const order = { ...publicOrder, paymentSummary: { status: 'PENDING', confirmationType: 'REDIRECT' } };
+  const { stats } = await mockStorefrontApi(page, { paymentProvider: switchConfig, publicOrder: order });
+  await page.goto('/order/' + order.publicToken);
+  await page.getByRole('button', { name: 'Изменить способ оплаты' }).click();
+  await expect(page.getByText(/ЮKassa ещё ждёт/)).toBeVisible();
+  const retryMethod = page.getByLabel('Способ оплаты при новом оформлении');
+  await retryMethod.selectOption('CARD');
+  expect(stats.publicPayRequests).toBe(0);
+  await page.route('**/orders/public/*/refresh-payment', route => route.fulfill({
+    json: { ...order, status: 'CANCELLED', paymentSummary: { status: 'CANCELLED' } }
+  }));
+  await page.getByRole('button', { name: 'Проверить статус оплаты' }).first().click();
+  await expect(retryMethod).toHaveValue('CARD');
+  await page.getByRole('button', { name: 'Вернуть товары в корзину' }).click();
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByRole('heading', {name: 'Песочный сатиновый комплект'})).toBeVisible();
+  expect(stats.publicPayRequests).toBe(0);
+  expect(stats.checkoutRequests).toBe(0);
+  await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
+  await completeCheckoutForm(page);
+  await expect(page.locator('[name="paymentMethod"][value="CARD"]')).toBeChecked();
+});
+
+test('when a method-specific widget is unavailable, show the standard form with the same token', async ({ page }) => {
+  const { stats } = await mockStorefrontApi(page, {
+    paymentProvider: switchConfig, publicOrder: widgetOrder, payResponse: widgetPayment
+  });
+  await page.route('https://yookassa.ru/checkout-widget/v1/checkout-widget.js', route => route.fulfill({
+    contentType: 'application/javascript', body: `window.YooMoneyCheckoutWidget = function(config) {
+      this.render = id => {
+        if (config.customization) return config.error_callback({code:'no_payment_methods_to_display'});
+        document.getElementById(id).textContent = 'Все способы ' + config.confirmation_token;
+      };
+    }`
+  }));
+  await page.goto('/pay/' + publicOrder.publicToken);
+  await page.getByRole('button', {name:/^Оплатить/}).first().click();
+  await expect(page.getByText('Все способы fixture-token')).toBeVisible();
+  expect(stats.publicPayRequests).toBe(1);
+});

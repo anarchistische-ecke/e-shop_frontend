@@ -1,4 +1,6 @@
-import PaymentMethods, { usePaymentChoice } from '../features/payment/PaymentMethods';
+import { CancelledPaymentCart, HostedPaymentHelp } from '../features/payment/PaymentRecovery';
+import { paymentRequestOptions } from '../features/payment/widget';
+import PaymentMethods, { useOrderPaymentChoice } from '../features/payment/PaymentMethods';
 import { formatOrderStatus, getOrderStatusMeta, getOrderTimeline, getOrderTrackingInfo } from '../utils/orderStatus';
 import { recordPaymentSession, trackReturnedPurchase, trackPaymentStart } from '../utils/paymentAnalytics';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -321,8 +323,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
     returnUrl
   ]);
 
-  const paymentChoice = usePaymentChoice(paymentConfig, getAccountOrderTotal(order), 'account', '',
-    canPayOrder(order) && !order?.paymentSummary && !order?.paymentId);
+  const paymentChoice = useOrderPaymentChoice(paymentConfig, getAccountOrderTotal(order), 'account', order, normalizedPaymentSession);
   const paymentMethod = paymentChoice.selected?.code;
 
   const createFreshPayment = async () => {
@@ -349,11 +350,12 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
     try {
       trackPaymentStart(paymentMethod, 'account');
       const response = await payPublicOrder({
-        paymentMethod,
+        ...await paymentRequestOptions(isPaymentConfigLoaded ? paymentConfig : null, paymentMethod, {
+          existingMode: order?.paymentSummary?.confirmationType
+        }),
         token,
         receiptEmail: email,
         returnUrl,
-        confirmationMode: isPaymentConfigLoaded ? paymentConfig.confirmationMode : undefined,
         analyticsAttribution: getAttributionSnapshot()
       });
       const nextSession = normalizePaymentSession(response, { returnUrl });
@@ -436,6 +438,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
         <p className="text-xs uppercase tracking-[0.16em] text-muted">Оплата</p>
         <p className="mt-2 text-sm font-semibold">Оплата не требуется</p>
         <p className="mt-1 text-xs text-muted">Текущий статус заказа: {formatOrderStatus(orderStatus)}.</p>
+        <CancelledPaymentCart order={order} />
       </Card>
     );
   }
@@ -468,9 +471,12 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
           />
         </label>
       ) : null}
-      <PaymentMethods choice={paymentChoice} disabled={isPaying} />
+      {paymentChoice.legacy && <HostedPaymentHelp order={order} disabled={isPaying || isRefreshing} refresh={refreshPaymentStatus} />}
+      {!showEmbeddedPayment && <PaymentMethods choice={paymentChoice} disabled={isPaying} />}
       {showEmbeddedPayment ? (
         <EmbeddedPaymentPanel
+          key={normalizedPaymentSession.paymentId}
+          paymentChoice={paymentChoice}
           paymentConfig={paymentConfig}
           paymentSession={normalizedPaymentSession}
           isStarting={isPaying}

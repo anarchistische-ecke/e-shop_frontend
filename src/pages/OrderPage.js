@@ -1,4 +1,6 @@
-import PaymentMethods, { usePaymentChoice } from '../features/payment/PaymentMethods';
+import { CancelledPaymentCart, HostedPaymentHelp } from '../features/payment/PaymentRecovery';
+import { paymentRequestOptions } from '../features/payment/widget';
+import PaymentMethods, { useOrderPaymentChoice } from '../features/payment/PaymentMethods';
 import { formatOrderStatus, getOrderTimeline, getOrderTrackingInfo } from '../utils/orderStatus';
 import { recordPaymentSession, trackReturnedPurchase, trackPaymentStart } from '../utils/paymentAnalytics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -219,9 +221,14 @@ function OrderPage() {
     }
   }, [order]);
 
-  const paymentChoice = usePaymentChoice(paymentConfig, total, 'order', '',
-    canPayOrder(order) && !order?.paymentSummary && !order?.paymentId);
+  const paymentChoice = useOrderPaymentChoice(paymentConfig, total, 'order', order, paymentSession,
+    location.state?.paymentMethod);
   const paymentMethod = paymentChoice.selected?.code;
+
+  useEffect(() => {
+    if (!hasEmbeddedPaymentSession(paymentSession) || !canPayOrder(order)) return;
+    document.getElementById('embedded-payment-panel')?.scrollIntoView({ block: 'start' });
+  }, [order?.id, order?.status, paymentSession?.paymentId, isLoading]);
 
   const handlePay = async () => {
     if (!canPayOrder(order) || paymentInFlight.current) return;
@@ -241,11 +248,12 @@ function OrderPage() {
     try {
       trackPaymentStart(paymentMethod, 'order');
       const response = await payPublicOrder({
-        paymentMethod,
+        ...await paymentRequestOptions(isPaymentConfigLoaded ? paymentConfig : null, paymentMethod, {
+          existingMode: order?.paymentSummary?.confirmationType
+        }),
         token,
         receiptEmail: receiptEmail.trim(),
         returnUrl: orderReturnUrl,
-        confirmationMode: isPaymentConfigLoaded ? paymentConfig.confirmationMode : undefined,
         analyticsAttribution: getAttributionSnapshot()
       });
       const nextPaymentSession = normalizePaymentSession(response, {
@@ -418,7 +426,9 @@ function OrderPage() {
     order.managerName,
     order.createdByManager ? 'заказ подготовил менеджер' : ''
   ].filter(Boolean).join(' · ');
-  const payButtonLabel = `Оплатить ${total.toLocaleString('ru-RU')} ₽`;
+  const payButtonLabel = paymentChoice.legacy
+    ? `Оплатить по прежней ссылке · ${total.toLocaleString('ru-RU')} ₽`
+    : `Оплатить ${total.toLocaleString('ru-RU')} ₽`;
 
   return (
     <div className="order-page page-section pb-28 lg:pb-12">
@@ -465,6 +475,7 @@ function OrderPage() {
             </div>
           </div>
 
+          {closed && <CancelledPaymentCart order={order} />}
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {closed ? <Button as={Link} to="/catalog">Выбрать товары заново</Button> : null}
             {!closed && tracking.url ? (
@@ -498,6 +509,19 @@ function OrderPage() {
           </Card>
         ) : null}
 
+        {showEmbeddedPayment ? (
+          <div className="mx-auto mb-6 max-w-lg">
+            <EmbeddedPaymentPanel
+              amountLabel={`К оплате ${total.toLocaleString('ru-RU')} ₽`}
+              key={paymentSession.paymentId}
+              paymentChoice={paymentChoice}
+              paymentConfig={paymentConfig}
+              paymentSession={paymentSession}
+              isStarting={isPaying}
+              onRefreshStatus={() => refreshPaymentStatus()}
+            />
+          </div>
+        ) : null}
         <div className="page-grid--sidebar gap-8">
           <div className="space-y-6">
             <Card as="section" padding="lg">
@@ -617,13 +641,9 @@ function OrderPage() {
                   )}
 
                   {showEmbeddedPayment ? (
-                    <EmbeddedPaymentPanel
-                      paymentConfig={paymentConfig}
-                      paymentSession={paymentSession}
-                      isStarting={isPaying}
-                      onRequestNewSession={handlePay}
-                      onRefreshStatus={() => refreshPaymentStatus()}
-                    />
+                    <Button block variant="secondary" onClick={() => document.getElementById('embedded-payment-panel')?.scrollIntoView()}>
+                      К форме оплаты
+                    </Button>
                   ) : (
                     <>
                       <PaymentMethods choice={paymentChoice} disabled={isPaying} />
@@ -632,6 +652,9 @@ function OrderPage() {
                           ? `Открываем ${paymentConfig.providerName}…`
                           : payButtonLabel}
                       </Button>
+                      {paymentChoice.legacy && (
+                        <HostedPaymentHelp order={order} disabled={isPaying || isRefreshing} refresh={() => refreshPaymentStatus()} />
+                      )}
                       {canRefresh && (
                         <Button
                           type="button"
@@ -681,4 +704,7 @@ function OrderPage() {
   );
 }
 
-export default OrderPage;
+export default function OrderRoute() {
+  const { token } = useParams();
+  return <OrderPage key={token} />;
+}

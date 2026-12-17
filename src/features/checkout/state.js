@@ -26,6 +26,7 @@ export function createInitialAttempt(draft = {}) {
     return { cartId: '', key: '', signature: '', orderToken: '' };
   }
   return {
+    ...(attempt.paymentMode ? { paymentMode: attempt.paymentMode } : {}),
     cartId: typeof attempt.cartId === 'string' ? attempt.cartId : '',
     key: typeof attempt.key === 'string' ? attempt.key : '',
     signature: typeof attempt.signature === 'string' ? attempt.signature : '',

@@ -12,11 +12,23 @@ export function trackPaymentStart(method, source) {
   trackGoal(METRIKA_GOALS.PAYMENT_METHOD_START, { payment_method, source });
 }
 
+export function lastPaymentMethod(orderId) {
+  try {
+    return orderId ? window.sessionStorage.getItem(intentKey(orderId) + ':method')?.toUpperCase() : '';
+  } catch { return ''; }
+}
+
+export function rememberPaymentMethod(orderId, method) {
+  try {
+    if (orderId && method) window.sessionStorage.setItem(intentKey(orderId) + ':method', method.toLowerCase());
+  } catch { /* Payment also works without browser storage. */ }
+}
+
 export function recordPaymentSession(order, session, source, method) {
   const usable = hasEmbeddedPaymentSession(session) || hasRedirectPaymentSession(session);
   if (usable && order?.id) {
     try {
-      if (method) window.sessionStorage.setItem(intentKey(order.id) + ':method', method.toLowerCase());
+      rememberPaymentMethod(order.id, method);
       window.sessionStorage.setItem(intentKey(order.id), String(Date.now()));
     } catch { /* A browser with storage disabled can still pay. */ }
   }

@@ -38,6 +38,7 @@ export function loadPaymentWidgetScript(scriptUrl = DEFAULT_WIDGET_SCRIPT_URL) {
     };
 
     const handleError = () => {
+      (existingScript || script).remove();
       reject(new Error('Не удалось загрузить библиотеку платёжной формы.'));
     };
 
@@ -67,4 +68,24 @@ export function loadPaymentWidgetScript(scriptUrl = DEFAULT_WIDGET_SCRIPT_URL) {
   });
 
   return widgetScriptPromise;
+}
+
+// Decide before creating a payment. A live redirect must never be replaced by a second payment.
+export async function paymentRequestOptions(config, method, { saveCard, existingMode } = {}) {
+  const redirect = { confirmationMode: config?.confirmationMode, paymentMethod: method };
+  const embedded = { confirmationMode: 'EMBEDDED', paymentMethod: undefined };
+  if (existingMode) return existingMode === 'EMBEDDED' ? embedded : redirect;
+  if (!method || !config?.supportsEmbedded || !config.methodSelection || saveCard) return redirect;
+  let timer;
+  try {
+    const loaded = await Promise.race([
+      loadPaymentWidgetScript(config.widgetScriptUrl),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 4500); })
+    ]);
+    return loaded ? embedded : redirect;
+  } catch {
+    return redirect;
+  } finally {
+    clearTimeout(timer);
+  }
 }
