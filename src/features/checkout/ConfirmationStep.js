@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { usePaymentConfig } from '../../contexts/PaymentConfigContext';
 import { getConfirmationPaymentHint, getPaymentSummaryLabel } from '../../utils/payment';
-import { DELIVERY_SEPARATE_PAYMENT_NOTE } from '../../utils/delivery';
+import { ORDER_DELIVERY_NOTE } from '../../utils/delivery';
 import { Button } from '../../components/ui';
 import DeliveryQuoteLink from '../../components/commerce/DeliveryQuoteLink';
 
@@ -69,7 +69,7 @@ function ConfirmationStep({
       ) : (
         <>
           <p id="checkout-review-delivery-note" className="mt-3 border-t border-ink/10 pt-4 text-sm leading-relaxed text-muted">
-            Товары оплачиваются полностью. {DELIVERY_SEPARATE_PAYMENT_NOTE} Менеджер согласует её стоимость до отправки.
+            {ORDER_DELIVERY_NOTE}. После оплаты менеджер уточнит способ и сроки получения.
           </p>
           <DeliveryQuoteLink className="text-sm" disabled={isSubmitting} />
           <div className="mt-2">

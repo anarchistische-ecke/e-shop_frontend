@@ -1,3 +1,4 @@
+import { normalizeDeliveryCopy } from '../utils/delivery';
 import React, {
   createContext,
   useCallback,
@@ -75,7 +76,15 @@ function normalizeNavigationGroups(groups, fallbackGroups = DEFAULT_FOOTER_NAVIG
   return normalizedGroups.length > 0 ? normalizedGroups : fallbackGroups;
 }
 
-function normalizePageSections(sections = []) {
+function normalizePageSections(sections = [], slug) {
+  const normalizeBlock = (block) => {
+    if (!['delivery', 'payment', 'faq', 'home'].includes(slug)) return block;
+    const result = { ...block };
+    for (const field of ['title', 'body', 'description', 'question', 'answer']) {
+      if (typeof result[field] === 'string') result[field] = normalizeDeliveryCopy(result[field]);
+    }
+    return result;
+  };
   if (!Array.isArray(sections)) {
     return [];
   }
@@ -83,8 +92,8 @@ function normalizePageSections(sections = []) {
   return sections
     .filter((section) => section && (section.title || section.body || section.sectionType))
     .map((section) => ({
-      ...section,
-      items: Array.isArray(section.items) ? section.items.slice().sort(sortBySortOrder) : [],
+      ...normalizeBlock(section),
+      items: Array.isArray(section.items) ? section.items.map(normalizeBlock).sort(sortBySortOrder) : [],
     }))
     .sort(sortBySortOrder);
 }
@@ -96,7 +105,7 @@ function normalizePage(payload) {
 
   return {
     ...payload,
-    sections: normalizePageSections(payload.sections),
+    sections: normalizePageSections(payload.sections, payload.slug),
   };
 }
 

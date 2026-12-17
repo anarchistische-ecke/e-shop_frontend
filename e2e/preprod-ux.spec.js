@@ -66,8 +66,8 @@ test('cart checkout creates an embedded payment session and /pay/:token can requ
   await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
   await completeCheckoutForm(page);
 
-  await page.locator('#checkout-form').getByRole('button', { name: 'Перейти к оплате' }).click();
-  await expect(page).toHaveURL(/\/account\?order=order-e2e-1#orders$/);
+  await page.locator('#checkout-form').getByRole('button', { name: /^Оплатить/ }).click();
+  await expect(page).toHaveURL(/\/order\/order-e2e-token$/);
   await expect(page.locator('[data-testid="mock-yookassa-widget"]')).toBeVisible();
   expect(testInfo.storefrontApi.stats.checkoutRequests).toBe(1);
   expect(testInfo.storefrontApi.stats.checkoutPayloads[0]).toMatchObject({
@@ -108,18 +108,17 @@ test('checkout uses a new attempt after the server detects a changed cart', asyn
   await page.getByRole('link', { name: 'Открыть корзину' }).click();
   await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
   await completeCheckoutForm(page);
-  const pay = page.locator('#checkout-form').getByRole('button', { name: 'Перейти к оплате', exact: true });
+  const pay = page.locator('#checkout-form').getByRole('button', { name: /^Оплатить/ });
 
   await pay.click();
   await expect(page.getByText('Корзина изменилась', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/checkout$/);
   await pay.click();
-  await expect(page).toHaveURL(/\/account\?order=order-e2e-1#orders$/);
+  await expect(page).toHaveURL(paymentUrl);
   expect(staleKey).toBeTruthy();
   expect(api.stats.checkoutRequests).toBe(1);
   expect(api.stats.checkoutPayloads[0].idempotencyKey).not.toEqual(staleKey);
-  await page.getByRole('button', { name: 'Продолжить оплату через ТестКасса' }).click();
-  await expect(page).toHaveURL(paymentUrl);
+  expect(api.stats.publicPayRequests).toBe(0);
 });
 
 test('account reorder adds order items back to cart and RMA creation records selected items', async ({ page }, testInfo) => {
@@ -160,4 +159,45 @@ test('account reorder adds order items back to cart and RMA creation records sel
     desiredResolution: 'Обмен',
     items: [{ orderItemId: 'order-item-1', quantity: 1 }],
   });
+});
+
+test('pickup redirects once, Back restores the unpaid order, closed orders never ask for money', async ({ page }) => {
+  const { stats } = await mockStorefrontApi(page);
+  const paymentUrl = 'https://payments.example.test/checkout';
+  await page.route(paymentUrl, (route) => route.fulfill({ body: 'Local provider' }));
+  await page.goto('/product/prod-satin-sand/satin-sand');
+  await expect(page.locator('main')).not.toContainText('Доставка бесплатно');
+  await page.getByRole('button', { name: 'Добавить в корзину' }).click();
+  await page.getByRole('link', { name: 'Открыть корзину' }).click();
+  await page.getByRole('button', { name: 'Оформить заказ', exact: true }).click();
+  await page.locator('#checkout-email').fill('buyer@example.com');
+  await page.locator('#checkout-customer-name').fill('Иван');
+  await page.locator('#checkout-phone').fill('1');
+  const pickup = page.getByRole('radio', { name: 'Пункт выдачи' });
+  await pickup.check();
+  await expect(pickup).toBeChecked();
+  await page.locator('#checkout-city').fill('Москва');
+  await page.locator('#checkout-city').press('Enter');
+  await expect(page.locator('#checkout-phone-error')).toBeVisible();
+  await page.locator('#checkout-phone').fill('8 (999) 000-00-00');
+  await page.locator('#checkout-city').press('Enter');
+  await expect(page.locator('#checkout-form')).toContainText('Доставка бесплатно');
+  await page.locator('#checkout-form').getByRole('button', { name: /^Оплатить .*₽/ }).click();
+  await expect(page).toHaveURL(paymentUrl);
+  expect(stats.checkoutRequests).toBe(1);
+  expect(stats.publicPayRequests).toBe(0);
+  expect(stats.checkoutPayloads[0].phone).toBe('+79990000000');
+  expect(stats.checkoutPayloads[0].homeAddress).toContain('Пункт выдачи');
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp('/order/' + publicOrder.publicToken + '$'));
+  await expect(page.getByText('Заказ ожидает оплаты', { exact: true })).toBeVisible();
+  for (const [status, heading] of [['PAID', 'Оплата получена'], ['CANCELLED', 'Заказ отменён'], ['REFUNDED', 'Возврат выполнен']]) {
+    await page.route('**/orders/public/' + publicOrder.publicToken, (route) => route.fulfill({
+      json: { ...publicOrder, status, paymentSummary: { status: status === 'PAID' ? 'COMPLETED' : status } }
+    }));
+    await page.reload();
+    await expect(page.getByText(heading, { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Оплатить/ })).toHaveCount(0);
+    if (status !== 'PAID') await expect(page.locator('main')).not.toContainText('Оплата получена');
+  }
 });

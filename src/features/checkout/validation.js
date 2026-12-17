@@ -2,6 +2,13 @@ import { FIELD_TO_STEP } from './constants';
 import { inferFieldByMessage, isEmailValid, mapBackendField } from './utils';
 import { sanitizeCustomerFieldMessage } from '../../utils/customerErrors';
 
+export function normalizeCheckoutPhone(value) {
+  const compact = String(value || '').replace(/[\s()\-]/g, '');
+  if (/^\d{10}$/.test(compact)) return '+7' + compact;
+  if (/^[78]\d{10}$/.test(compact)) return '+7' + compact.slice(1);
+  return compact;
+}
+
 export const CHECKOUT_VALIDATION_SCHEMA = {
   email: {
     step: 'contact_address',
@@ -23,19 +30,20 @@ export const CHECKOUT_VALIDATION_SCHEMA = {
   },
   phone: {
     step: 'contact_address',
-    validate: ({ phone }) =>
-      String(phone || '').trim() ? '' : 'Укажите телефон для связи.'
+    validate: ({ phone }) => {
+      if (!String(phone || '').trim()) return 'Укажите телефон для связи.';
+      return /^\+(?:7\d{10}|[1-689]\d{7,14})$/.test(normalizeCheckoutPhone(phone))
+        ? '' : 'Проверьте номер телефона, например +7 900 123-45-67.';
+    }
   },
   homeAddress: {
     step: 'contact_address',
     validate: ({ homeAddress, addressParts }) => {
-      const hasStructuredAddress =
-        String(addressParts?.city || '').trim() &&
-        String(addressParts?.street || '').trim();
-      const hasAddressParts = addressParts && Object.values(addressParts).some((value) => String(value || '').trim());
-      return hasStructuredAddress || (!hasAddressParts && String(homeAddress || '').trim())
-        ? ''
-        : 'Укажите город и улицу с домом. Варианты и стоимость доставки согласует менеджер.';
+      if (!addressParts) return String(homeAddress || '').trim() ? '' : 'Укажите город и улицу с домом.';
+      if (!String(addressParts.city || '').trim()) return 'Укажите город.';
+      if (addressParts.postalCode && !/^\d{6}$/.test(addressParts.postalCode)) return 'Индекс должен содержать 6 цифр.';
+      if (addressParts.method !== 'pickup' && !String(addressParts.street || '').trim()) return 'Укажите улицу и дом.';
+      return '';
     }
   }
 };

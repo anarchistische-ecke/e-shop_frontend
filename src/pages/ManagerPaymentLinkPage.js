@@ -589,7 +589,7 @@ function ManagerPaymentLinkPage() {
                 ) : null}
                 <div className="flex justify-between mb-2 text-sm">
                   <span>Доставка</span>
-                  <span>Согласует менеджер</span>
+                  <span>Бесплатно · 0 ₽</span>
                 </div>
                 <div className="flex justify-between mb-2 text-sm text-muted">
                   <span>Оплата</span>
@@ -608,7 +608,7 @@ function ManagerPaymentLinkPage() {
               <Card padding="sm" className="text-sm space-y-2">
                 <p className="font-semibold">Что увидит клиент</p>
                 <p className="text-muted">{paymentDescription}</p>
-                <p className="text-muted">Доставка не входит в оплату товаров и согласуется менеджером отдельно.</p>
+                <p className="text-muted">Способ и сроки доставки согласуйте с покупателем.</p>
               </Card>
             </div>
           </div>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, Modal } from '../ui';
 import { CartContext } from '../../contexts/CartContext';
 import { formatProductCount, moneyToNumber } from '../../utils/product';
-import { DELIVERY_SEPARATE_PAYMENT_NOTE } from '../../utils/delivery';
+import { ORDER_DELIVERY_NOTE } from '../../utils/delivery';
 import { TrashIcon } from '../header/icons';
 
 function formatRub(value) {
@@ -123,7 +123,7 @@ function MiniCartDrawer({ open, onClose }) {
               <span className="text-sm font-bold">Товары к оплате</span>
               <span className="whitespace-nowrap text-xl font-bold tabular-nums text-ink">{formatRub(total)}</span>
             </div>
-            <p className="mb-3 text-xs text-muted">{DELIVERY_SEPARATE_PAYMENT_NOTE}</p>
+            <p className="mb-3 text-xs text-muted">{ORDER_DELIVERY_NOTE}</p>
             <div className="grid gap-1.5">
               <Button as={Link} to="/checkout" block onClick={onClose}>
                 Оформить заказ

@@ -353,7 +353,7 @@ function CataloguePage() {
           </div>
         ) : null}
         <Link to="/info/delivery" className="focus-ring-soft mt-1 inline-flex min-h-9 items-center text-xs text-muted underline underline-offset-2">
-          Доставка по России рассчитывается отдельно
+          Условия доставки по России
         </Link>
 
         <ProductFiltersSheet

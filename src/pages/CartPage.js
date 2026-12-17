@@ -1,3 +1,5 @@
+import { CartSuggestions, nextDiscount, PendingOrderLink } from '../features/checkout/CartExtras';
+import { loadCheckoutDraft } from '../features/checkout/draftStorage';
 import React, { useContext, useEffect, useState } from 'react';
 import { CartContext } from '../contexts/CartContext';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
@@ -14,7 +16,7 @@ import { Button, Card, Input } from '../components/ui';
 import { readEnv } from '../config/runtime';
 import QuickViewSheet from '../components/commerce/QuickViewSheet';
 import DeliveryQuoteLink from '../components/commerce/DeliveryQuoteLink';
-import { DELIVERY_SEPARATE_PAYMENT_NOTE } from '../utils/delivery';
+import { ORDER_DELIVERY_NOTE } from '../utils/delivery';
 
 function formatRub(value) {
   return `${value.toLocaleString('ru-RU')} ₽`;
@@ -23,6 +25,7 @@ function formatRub(value) {
 function CartPage() {
   const {
     items,
+    cartId,
     pricing,
     removeItem,
     updateQuantity,
@@ -31,6 +34,12 @@ function CartPage() {
     removePromoCode
   } = useContext(CartContext);
   const navigate = useNavigate();
+  const discount = nextDiscount(pricing);
+  const [resume, setResume] = useState(false);
+  useEffect(() => {
+    const form = loadCheckoutDraft(cartId)?.form;
+    setResume(Boolean(form?.email || form?.phone || form?.homeAddress));
+  }, [cartId]);
   const { isAuthenticated, hasRole } = useAuth();
   const { paymentConfig } = usePaymentConfig();
   const [quantityDrafts, setQuantityDrafts] = useState({});
@@ -203,6 +212,7 @@ function CartPage() {
           ) : null}
         </div>
 
+        <PendingOrderLink />
         {items.length === 0 ? (
           <Card className="!rounded-lg !shadow-none text-center !p-8">
             <h2 className="mb-2 text-xl font-semibold">Корзина пока пуста</h2>
@@ -350,9 +360,14 @@ function CartPage() {
                 ) : null}
                 <div className="flex justify-between gap-3 text-muted">
                   <dt>Доставка</dt>
-                  <dd className="text-right">Рассчитаем отдельно</dd>
+                  <dd className="text-right">Бесплатно · 0 ₽</dd>
                 </div>
               </dl>
+              {discount ? (
+                <p className="mt-3 rounded-lg bg-sky/50 p-3 text-sm">
+                  Ещё {formatRub(discount.remaining)} до скидки {discount.percent}% на товары без скидки.
+                </p>
+              ) : null}
 
               <div className="mt-3 border-y border-line py-0.5">
                 {isPromoExpanded ? (
@@ -399,10 +414,10 @@ function CartPage() {
               </div>
 
               <div className="mt-4 flex items-baseline justify-between gap-2">
-                <p className="text-sm font-semibold">К оплате за товары</p>
+                <p className="text-sm font-semibold">Итого к оплате</p>
                 <p className="whitespace-nowrap text-xl font-semibold tabular-nums">{formatRub(total)}</p>
               </div>
-              <p id="cart-delivery-note" className="mt-1 text-xs leading-relaxed text-muted">{DELIVERY_SEPARATE_PAYMENT_NOTE}</p>
+              <p id="cart-delivery-note" className="mt-1 text-xs leading-relaxed text-muted">{ORDER_DELIVERY_NOTE}</p>
               <DeliveryQuoteLink className="hidden text-sm lg:inline-flex" />
               {hasAvailabilityWarnings ? (
                 <NotificationBanner
@@ -422,13 +437,14 @@ function CartPage() {
                 disabled={hasAvailabilityWarnings}
                 aria-describedby="cart-delivery-note"
               >
-                {hasAvailabilityWarnings ? 'Обновите корзину' : 'Оформить заказ'}
+                {hasAvailabilityWarnings ? 'Обновите корзину' : resume ? 'Продолжить заказ' : 'Оформить заказ'}
               </Button>
               {!isAuthenticated ? <p className="mt-2 text-xs text-muted">Можно оформить без аккаунта.</p> : null}
               <p className="mt-3 text-xs text-muted">{paymentSummaryLabel}</p>
             </aside>
           </div>
         )}
+        {items.length > 0 && !hasAvailabilityWarnings ? <CartSuggestions items={items} /> : null}
       </div>
       {items.length > 0 ? (
         <div
@@ -438,11 +454,11 @@ function CartPage() {
           <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <div className="min-w-0">
               <p className="whitespace-nowrap text-lg font-semibold leading-tight tabular-nums">{formatRub(total)}</p>
-              <p id="mobile-cart-delivery-note" className="sr-only">{DELIVERY_SEPARATE_PAYMENT_NOTE}</p>
+              <p id="mobile-cart-delivery-note" className="sr-only">{ORDER_DELIVERY_NOTE}</p>
               <DeliveryQuoteLink className="text-xs" />
             </div>
             <Button className="shrink-0 !px-3 text-sm" onClick={handleCheckout} disabled={hasAvailabilityWarnings} aria-describedby="mobile-cart-delivery-note">
-              {hasAvailabilityWarnings ? 'Обновите корзину' : 'Оформить заказ'}
+              {hasAvailabilityWarnings ? 'Обновите корзину' : resume ? 'Продолжить заказ' : 'Оформить заказ'}
             </Button>
           </div>
         </div>

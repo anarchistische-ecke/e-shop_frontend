@@ -25,7 +25,7 @@ function DeliveryContact() {
         <TruckIcon className="mb-3 h-6 w-6 text-primary" />
         <h2 id="delivery-contact-title" className="text-2xl font-semibold">Уточнить доставку до оплаты</h2>
         <p className="mt-2 max-w-prose text-sm leading-6 text-muted">
-          Сообщите менеджеру ваш город и какие товары вы выбрали. Он уточнит доступные способы, сроки и стоимость доставки.
+          Сообщите менеджеру ваш город и какие товары вы выбрали. Он уточнит доступные способы и сроки доставки.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {phone ? <Button as="a" href={`tel:${phone}`}>Позвонить</Button> : null}
@@ -46,7 +46,7 @@ function DeliveryInfoFallbackPage() {
       <div className="page-shell page-shell--narrow page-section">
         <Seo
           title="Доставка"
-          description="Как менеджер согласует варианты доставки, сроки и итоговую стоимость после оформления заказа."
+          description="Как менеджер согласует способ и сроки доставки после оформления заказа."
           canonicalPath="/info/delivery"
         />
         <h1 className="mb-3 text-3xl font-semibold leading-tight sm:text-4xl">Доставку согласует менеджер</h1>
@@ -55,9 +55,9 @@ function DeliveryInfoFallbackPage() {
         </p>
         <div className="mb-6 grid gap-4 md:grid-cols-2">
           <div className="rounded-xl border border-line bg-white p-5">
-            <h2 className="text-lg font-semibold mb-2">Стоимость отдельно</h2>
+            <h2 className="text-lg font-semibold mb-2">Адрес доставки</h2>
             <p className="text-sm text-muted">
-              Доставка не входит в онлайн-платёж. Менеджер рассчитает стоимость по адресу, габаритам заказа и доступным службам доставки.
+              При оформлении укажите город и адрес курьера или выберите получение в пункте выдачи.
             </p>
           </div>
           <div className="rounded-xl border border-line bg-white p-5">

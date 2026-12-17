@@ -1,3 +1,4 @@
+import { recordPaymentSession } from '../../utils/paymentAnalytics';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CartContext } from '../../contexts/CartContext';
@@ -39,6 +40,7 @@ import {
 } from './state';
 import {
   mapCheckoutBackendErrors,
+  normalizeCheckoutPhone,
   STEP_FIELD_ORDER,
   validateCheckoutStep
 } from './validation';
@@ -51,7 +53,7 @@ import {
 } from './utils';
 import { readEnv } from '../../config/runtime';
 import {
-  DELIVERY_EXCLUDED_LABEL,
+  ORDER_DELIVERY_LABEL,
   DELIVERY_SHORT_DISCLOSURE
 } from '../../utils/delivery';
 
@@ -70,7 +72,18 @@ function resolveNameFromToken(tokenParsed) {
   return fullName || tokenParsed?.name || '';
 }
 
-function composeHomeAddress(parts = {}) {
+function deliveryAddress(parts) {
+  const pickup = parts.method === 'pickup';
+  return {
+    postalCode: parts.postalCode || '',
+    city: parts.city || '',
+    street: pickup ? 'Пункт выдачи — ' + (parts.pickupPoint?.trim() || 'согласовать с менеджером') : parts.street || '',
+    address2: (pickup ? parts.pickupComment : parts.address2) || ''
+  };
+}
+
+function composeHomeAddress(draft = {}) {
+  const parts = deliveryAddress(draft);
   return [
     parts.postalCode ? `Индекс ${parts.postalCode}` : '',
     parts.city,
@@ -197,7 +210,7 @@ export function useCheckoutState() {
   );
 
   const payableTotal = total;
-  const deliveryLabel = DELIVERY_EXCLUDED_LABEL;
+  const deliveryLabel = ORDER_DELIVERY_LABEL;
   const confirmationDeliveryLabel = homeAddress.trim() || 'Адрес не указан';
 
   const processingNotice = isSubmitting
@@ -215,6 +228,7 @@ export function useCheckoutState() {
 
   const topNotification = processingNotice || status;
 
+  const completedOrder = useRef(false);
   const draftPayload = useMemo(
     () => ({
       cartId: effectiveCartId,
@@ -254,7 +268,7 @@ export function useCheckoutState() {
   );
 
   useEffect(() => {
-    if (!effectiveCartId) return;
+    if (!effectiveCartId || completedOrder.current) return;
     const hasContent = Boolean(
       draftPayload.itemSnapshot.length ||
       email.trim() ||
@@ -310,11 +324,11 @@ export function useCheckoutState() {
   useEffect(() => {
     if (activeStep !== CHECKOUT_STEPS.length - 1 || paymentStepTrackedRef.current) return;
     trackGoal(METRIKA_GOALS.ADD_PAYMENT_INFO, {
-      delivery_type: 'MANAGER',
+      delivery_type: addressParts.method === 'pickup' ? 'PICKUP' : 'COURIER',
       cart_total: Math.round(payableTotal)
     });
     paymentStepTrackedRef.current = true;
-  }, [activeStep, payableTotal]);
+  }, [activeStep, payableTotal, addressParts.method]);
 
   useEffect(() => {
     if (activeStep !== CHECKOUT_STEPS.length - 1 && expressMessage) {
@@ -327,7 +341,7 @@ export function useCheckoutState() {
       cartId: effectiveCartId,
       receiptEmail: email.trim().toLowerCase(),
       customerName: customerName.trim(),
-      phone: phone.trim(),
+      phone: normalizeCheckoutPhone(phone),
       homeAddress: homeAddress.trim(),
       returnUrl: buildAbsoluteAppUrl('/order/{token}'),
       orderPageUrl: buildAbsoluteAppUrl('/order/{token}'),
@@ -425,8 +439,8 @@ export function useCheckoutState() {
   }, []);
 
   const handleEmailBlur = useCallback(() => {
-    validateStep('contact');
-  }, [validateStep]);
+    applyStepFieldErrors(['email'], validateCheckoutStep('contact', { email }));
+  }, [applyStepFieldErrors, email]);
 
   const handleContactAddressNext = useCallback(() => {
     setStatus(null);
@@ -456,7 +470,9 @@ export function useCheckoutState() {
     );
   }, [paymentConfig]);
 
+  const submitting = useRef(false);
   const submitCheckout = useCallback(async ({ retrying = false } = {}) => {
+    if (submitting.current) return;
     setStatus(null);
 
     if (!items.length) {
@@ -479,14 +495,14 @@ export function useCheckoutState() {
       cartId: effectiveCartId || getStoredCartId(),
       receiptEmail: email.trim().toLowerCase(),
       customerName: customerName.trim(),
-      phone: phone.trim(),
+      phone: normalizeCheckoutPhone(phone),
       homeAddress: homeAddress.trim(),
       returnUrl: buildAbsoluteAppUrl('/order/{token}'),
       orderPageUrl: buildAbsoluteAppUrl('/order/{token}'),
       accountRedirectUrl: buildAbsoluteAppUrl('/account?order={orderId}#orders'),
       confirmationMode: isPaymentConfigLoaded ? paymentConfig.confirmationMode : undefined,
       savePaymentMethod: isAuthenticated ? savePaymentMethod : false,
-      addressParts,
+      addressParts: deliveryAddress(addressParts),
       analyticsAttribution: getAttributionSnapshot()
     };
 
@@ -497,6 +513,7 @@ export function useCheckoutState() {
       existingAttempt: attempt.key ? attempt : null
     });
 
+    submitting.current = true;
     setAttempt(nextAttempt);
     setSafeRetryState(null);
     setSubmitPhase('submitting');
@@ -528,8 +545,9 @@ export function useCheckoutState() {
         (orderId
           ? buildAccountSectionPath(ACCOUNT_ORDERS_SECTION, { orderId })
           : '/account#orders');
+      const recoveryPath = orderToken ? '/order/' + encodeURIComponent(orderToken) : accountRedirectPath;
       const paymentSession = normalizePaymentSession(response?.payment, {
-        returnUrl: buildAbsoluteAppUrl(accountRedirectPath)
+        returnUrl: buildAbsoluteAppUrl(recoveryPath)
       });
       const savedBootstrap = savePostCheckoutAccountBootstrap({
         order,
@@ -542,15 +560,18 @@ export function useCheckoutState() {
         paymentSession
       });
 
+      const ready = recordPaymentSession(order, paymentSession, 'checkout');
       trackGoal(METRIKA_GOALS.CHECKOUT_PAYMENT_RESULT, {
-        outcome: response?.payment ? 'success' : 'pending_account',
-        delivery_type: 'MANAGER',
+        outcome: ready ? 'success' : 'missing_session',
+        delivery_type: addressParts.method === 'pickup' ? 'PICKUP' : 'COURIER',
         cart_total: Math.round(payableTotal),
         account_status: response?.account?.status || ''
       });
+      completedOrder.current = true;
       clearCheckoutDraft(payload.cartId);
       setSubmitPhase('redirecting');
-      navigate(accountRedirectPath, {
+      // Replace checkout before leaving so Back resumes the existing order.
+      navigate(recoveryPath, {
         replace: true,
         state: {
           postCheckout: true,
@@ -559,8 +580,17 @@ export function useCheckoutState() {
           paymentSession
         }
       });
+      if (paymentSession.confirmationUrl && !hasEmbeddedPaymentSession(paymentSession)
+          && (!order?.status || order.status === 'PENDING')) {
+        try {
+          window.location.assign(paymentSession.confirmationUrl);
+        } catch { /* The order page already provides a retry action. */ }
+      }
       return;
     } catch (err) {
+      if (!completedOrder.current && (!isApiRequestError(err) || err?.status >= 500)) {
+        recordPaymentSession(null, null, 'checkout');
+      }
       console.error('Checkout failed:', err);
       trackGoal(METRIKA_GOALS.CHECKOUT_PAYMENT_RESULT, {
         outcome: 'fail',
@@ -638,6 +668,7 @@ export function useCheckoutState() {
       }
     } finally {
       timeoutController.cancel();
+      submitting.current = completedOrder.current;
       setSubmitPhase('idle');
       setIsSubmitting(false);
     }
@@ -678,7 +709,7 @@ export function useCheckoutState() {
       ? 'Оформляем заказ…'
       : safeRetryState
         ? safeRetryState.retryLabel || 'Проверить ещё раз'
-        : 'Перейти к оплате';
+        : `Оплатить ${formatRub(payableTotal)}`;
 
   return {
     isManager,

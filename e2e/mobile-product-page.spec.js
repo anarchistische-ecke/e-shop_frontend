@@ -50,9 +50,9 @@ test('mobile product page keeps gallery controls above the sticky cart bar and s
   expect(railBox.y).toBeLessThan(stickyBox.y);
   expect(railBox.y).toBeLessThan(purchaseBox.y);
   expect(purchaseBox.y).toBeLessThan(highlightsBox.y);
-  await expect(stickyBar).toContainText('Цена без доставки');
+  await expect(stickyBar).toContainText('Цена товара');
   await expect(purchaseCard.getByRole('button', { name: 'Купить сейчас' }))
-    .toHaveAccessibleDescription('Доставка оплачивается отдельно.');
+    .toHaveAccessibleDescription('Способ получения и сроки согласуем с вами до отправки.');
   await expect(purchaseCard.getByText('В комплекте', { exact: true })).toHaveCount(0);
 });
 

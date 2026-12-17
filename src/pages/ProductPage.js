@@ -39,7 +39,7 @@ import {
 } from '../seo/schema';
 import {
   DELIVERY_DISCLOSURE,
-  DELIVERY_SEPARATE_PAYMENT_NOTE
+  DELIVERY_SHORT_DISCLOSURE
 } from '../utils/delivery';
 
 function resolveCategoryToken(entity) {
@@ -1365,7 +1365,7 @@ function ProductPage() {
                   )}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2">
-                  <p id="product-delivery-payment-note" className="text-xs text-muted">{DELIVERY_SEPARATE_PAYMENT_NOTE}</p>
+                  <p id="product-delivery-payment-note" className="text-xs text-muted">{DELIVERY_SHORT_DISCLOSURE}</p>
                   <DeliveryQuoteLink className="text-xs" />
                 </div>
                 <p className={`text-xs font-medium ${availabilityMeta.tone}`}>{availabilityMeta.label}</p>
@@ -1809,7 +1809,7 @@ function ProductPage() {
           {cartStatus ? <NotificationBanner notification={cartStatus} compact className="mb-3" /> : null}
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(10rem,1.3fr)] items-center gap-3">
             <div className="min-w-0">
-              <p className="text-xs text-ink/70">Цена без доставки</p>
+              <p className="text-xs text-ink/70">Цена товара</p>
               <p className="whitespace-nowrap text-lg font-semibold text-ink tabular-nums">{formatRub(price * quantity)}</p>
             </div>
             <Button

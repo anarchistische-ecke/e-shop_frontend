@@ -117,6 +117,6 @@ test('manager creates payment link from storefront cart and customer can start p
 
   await page.goto('/order/order-e2e-token');
   await expect(page.getByRole('heading', { name: /Заказ №order-e2/i })).toBeVisible();
-  await page.getByRole('button', { name: /Оплатить|Открыть оплату|Продолжить оплату/i }).click();
+  await page.getByRole('button', { name: /Оплатить|Открыть оплату|Продолжить оплату/i }).first().click();
   await expect.poll(() => stats.publicPayRequests).toBe(1);
 });

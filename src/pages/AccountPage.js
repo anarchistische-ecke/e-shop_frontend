@@ -1,3 +1,5 @@
+import { formatOrderStatus, getOrderStatusMeta, getOrderTimeline, getOrderTrackingInfo } from '../utils/orderStatus';
+import { recordPaymentSession, trackReturnedPurchase } from '../utils/paymentAnalytics';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -31,6 +33,8 @@ import {
 import { getAttributionSnapshot } from '../utils/metrika';
 import {
   getOrderPaymentNotice,
+  canPayOrder,
+  paymentStatusLabel,
   getPaymentSummaryLabel,
   hasEmbeddedPaymentSession,
   normalizePaymentSession
@@ -158,54 +162,6 @@ const SECTION_LABELS = {
   orders: 'Мои заказы',
   purchases: 'Купленные товары'
 };
-const ORDER_STATUS_LABELS = {
-  PENDING: 'Ожидает оплаты',
-  PROCESSING: 'В обработке',
-  PAID: 'Оплачен',
-  DELIVERED: 'Доставлен',
-  CANCELLED: 'Отменён',
-  REFUNDED: 'Возврат выполнен',
-};
-
-const ORDER_STATUS_META = {
-  PENDING: {
-    label: 'Ожидает оплаты',
-    businessLabel: 'Нужно оплатить',
-    tone: 'amber',
-    progress: 0
-  },
-  PROCESSING: {
-    label: 'В обработке',
-    businessLabel: 'Менеджер проверяет заказ',
-    tone: 'sky',
-    progress: 1
-  },
-  PAID: {
-    label: 'Оплачен',
-    businessLabel: 'Передан менеджеру',
-    tone: 'emerald',
-    progress: 2
-  },
-  DELIVERED: {
-    label: 'Доставлен',
-    businessLabel: 'Получен',
-    tone: 'emerald',
-    progress: 4
-  },
-  CANCELLED: {
-    label: 'Отменён',
-    businessLabel: 'Заказ отменён',
-    tone: 'neutral',
-    progress: 0
-  },
-  REFUNDED: {
-    label: 'Возврат выполнен',
-    businessLabel: 'Возврат закрыт',
-    tone: 'rose',
-    progress: 4
-  }
-};
-
 const ORDER_STATUS_TONE_CLASSES = {
   amber: 'border-amber-200 bg-amber-50 text-amber-800',
   sky: 'border-sky-200 bg-sky-50 text-sky-800',
@@ -213,89 +169,6 @@ const ORDER_STATUS_TONE_CLASSES = {
   rose: 'border-rose-200 bg-rose-50 text-rose-800',
   neutral: 'border-ink/10 bg-secondary text-ink/70'
 };
-
-function getOrderStatusMeta(status) {
-  const normalized = status || 'PROCESSING';
-  return (
-    ORDER_STATUS_META[normalized] || {
-      label: ORDER_STATUS_LABELS[normalized] || normalized,
-      businessLabel: 'Статус уточняется',
-      tone: 'neutral',
-      progress: 1
-    }
-  );
-}
-
-const formatOrderStatus = (status) => {
-  return getOrderStatusMeta(status).label;
-};
-
-function getOrderTrackingInfo(order) {
-  if (!order) {
-    return { url: '', number: '', carrier: '', label: '' };
-  }
-
-  const delivery = order.delivery || {};
-  const shipping = order.shipping || {};
-  const number =
-    order.trackingNumber ||
-    order.tracking_number ||
-    order.deliveryTrackingNumber ||
-    delivery.trackingNumber ||
-    delivery.tracking_number ||
-    shipping.trackingNumber ||
-    '';
-  const url =
-    order.trackingUrl ||
-    order.tracking_url ||
-    order.deliveryTrackingUrl ||
-    delivery.trackingUrl ||
-    delivery.tracking_url ||
-    shipping.trackingUrl ||
-    '';
-  const carrier =
-    order.carrierName ||
-    order.deliveryCarrier ||
-    delivery.carrier ||
-    shipping.carrier ||
-    '';
-
-  return {
-    url,
-    number,
-    carrier,
-    label: number ? `Трек ${number}` : 'Отследить доставку'
-  };
-}
-
-function getOrderTimeline(order) {
-  const status = order?.status || 'PROCESSING';
-  const meta = getOrderStatusMeta(status);
-  const tracking = getOrderTrackingInfo(order);
-
-  if (status === 'CANCELLED') {
-    return [
-      { key: 'created', title: 'Создан', done: true },
-      { key: 'cancelled', title: 'Отменён', done: true },
-      { key: 'support', title: 'Поддержка', done: false }
-    ];
-  }
-
-  if (status === 'REFUNDED') {
-    return [
-      { key: 'created', title: 'Создан', done: true },
-      { key: 'paid', title: 'Оплата', done: true },
-      { key: 'return', title: 'Возврат', done: true }
-    ];
-  }
-
-  return [
-    { key: 'created', title: 'Создан', done: true },
-    { key: 'paid', title: 'Оплата', done: meta.progress >= 2 },
-    { key: 'manager', title: 'Менеджер', done: meta.progress >= 2 },
-    { key: 'delivery', title: tracking.number || tracking.url ? 'В пути' : 'Доставка', done: meta.progress >= 4 }
-  ];
-}
 
 function OrderStatusBadge({ order }) {
   const meta = getOrderStatusMeta(order?.status);
@@ -379,8 +252,8 @@ function createPostCheckoutNotice(accountStatus, email) {
   const maskedEmail = String(email || '').replace(/^(.{1,2}).*(@.*)$/u, '$1***$2');
   if (accountStatus === 'MAGIC_LINK_SENT') {
     return createNotification({
-      type: 'success',
-      title: 'Заказ сохранён в личном кабинете',
+      type: 'info',
+      title: 'Ссылка для входа отправлена',
       message: `Мы отправили ссылку для полного доступа на ${maskedEmail || 'вашу почту'}. До подтверждения здесь доступен только этот заказ.`
     });
   }
@@ -393,7 +266,7 @@ function createPostCheckoutNotice(accountStatus, email) {
   }
   if (accountStatus === 'AUTHENTICATED') {
     return createNotification({
-      type: 'success',
+      type: 'info',
       title: 'Заказ добавлен в ваш кабинет',
       message: 'История заказов обновится автоматически.'
     });
@@ -420,10 +293,10 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
   const [receiptEmail, setReceiptEmail] = useState(order?.receiptEmail || '');
 
   const orderStatus = order?.status || 'PENDING';
-  const canPay = orderStatus === 'PENDING' || orderStatus === 'PROCESSING';
+  const canPay = canPayOrder(order);
   const token = order?.publicToken || '';
   const returnUrl = order?.id
-    ? buildAbsoluteAppUrl(buildAccountSectionPath(ACCOUNT_ORDERS_SECTION, { orderId: order.id }))
+    ? buildAbsoluteAppUrl(buildAccountOrderPath(order))
     : '';
   const normalizedPaymentSession = normalizePaymentSession(paymentSession, { returnUrl });
   const showEmbeddedPayment = canPay && hasEmbeddedPaymentSession(normalizedPaymentSession);
@@ -477,6 +350,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
         analyticsAttribution: getAttributionSnapshot()
       });
       const nextSession = normalizePaymentSession(response, { returnUrl });
+      recordPaymentSession(order, nextSession, 'account');
       setPaymentSession(nextSession);
       if (hasEmbeddedPaymentSession(nextSession)) {
         return;
@@ -491,24 +365,20 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
         message: 'Проверьте статус оплаты или попробуйте запросить ссылку ещё раз.'
       }));
     } catch (err) {
+      recordPaymentSession(order, null, 'account');
       console.error('Payment creation failed:', err);
       setStatus(createNotification({
         type: 'error',
         title: 'Не удалось открыть оплату',
-        message: err?.message || 'Попробуйте ещё раз или сначала обновите статус заказа.'
+        message: 'Попробуйте ещё раз или сначала обновите статус заказа.'
       }));
     } finally {
       setIsPaying(false);
     }
   };
 
-  const handlePay = async () => {
-    if (normalizedPaymentSession.confirmationUrl && !hasEmbeddedPaymentSession(normalizedPaymentSession)) {
-      window.location.href = normalizedPaymentSession.confirmationUrl;
-      return;
-    }
-    await createFreshPayment();
-  };
+  // Ask the API to reuse a live session, even when a saved redirect has expired.
+  const handlePay = createFreshPayment;
 
   const refreshPaymentStatus = async () => {
     if (!token) return;
@@ -530,6 +400,28 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
       setIsRefreshing(false);
     }
   };
+
+  useEffect(() => {
+    trackReturnedPurchase(order);
+  }, [order]);
+
+  useEffect(() => {
+    if (!canPay || !token) return undefined;
+    let active = true;
+    let attempts = 0;
+    let timer;
+    async function poll() {
+      try {
+        const updated = await refreshPublicOrderPayment(token);
+        if (!active) return;
+        if (updated) onOrderUpdate?.(updated);
+        if (updated && !canPayOrder(updated)) return;
+      } catch { /* A manual refresh remains available. */ }
+      if (active && ++attempts < 12) timer = window.setTimeout(poll, 15000);
+    }
+    timer = window.setTimeout(poll, 10000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [canPay, token]);
 
   if (!canPay) {
     return (
@@ -694,7 +586,7 @@ function PostCheckoutAccountView({ bootstrap }) {
                 <Card variant="tint" padding="sm" className="bg-white/90 shadow-none">
                   <p className="text-xs uppercase tracking-[0.16em] text-muted">Доставка</p>
                   <p className="mt-2 text-sm font-semibold">{getAccountOrderDeliveryLabel(order)}</p>
-                  <p className="mt-1 text-xs text-muted">Финальную стоимость и варианты доставки согласует менеджер.</p>
+                  <p className="mt-1 text-xs text-muted">Способ и сроки доставки согласует менеджер.</p>
                   {tracking.url ? (
                     <a
                       href={tracking.url}
@@ -745,7 +637,7 @@ function PostCheckoutAccountView({ bootstrap }) {
                 </div>
                 <div className="mt-2 flex justify-between text-sm">
                   <span>Доставка</span>
-                  <span>Согласует менеджер</span>
+                  <span>Бесплатно · 0 ₽</span>
                 </div>
                 <hr className="my-3 border-ink/10" />
                 <div className="flex justify-between font-semibold">
@@ -754,6 +646,7 @@ function PostCheckoutAccountView({ bootstrap }) {
                 </div>
               </Card>
               <AccountOrderPaymentPanel
+                key={order.id}
                 order={order}
                 initialPayment={initialPayment}
                 onOrderUpdate={setOrder}
@@ -1623,7 +1516,7 @@ function AccountPage() {
                           <div className="mt-3 space-y-1 text-xs text-muted">
                             <p>
                               Статус платежа:{' '}
-                              <span className="font-semibold text-ink">{selectedOrder.paymentSummary.status}</span>
+                              <span className="font-semibold text-ink">{paymentStatusLabel(selectedOrder.paymentSummary.status)}</span>
                             </p>
                             {selectedOrder.paymentSummary.receiptUrl ? (
                               <p>
@@ -1652,7 +1545,7 @@ function AccountPage() {
                         <p className="text-xs uppercase tracking-[0.16em] text-muted">Доставка</p>
                         <p className="mt-2 text-sm font-semibold">{getOrderDeliveryLabel(selectedOrder)}</p>
                         <p className="mt-1 text-xs text-muted">
-                          Финальную стоимость и варианты доставки согласует менеджер.
+                          Способ и сроки доставки согласует менеджер.
                         </p>
                         {selectedOrderTracking.url ? (
                           <a
@@ -1674,6 +1567,7 @@ function AccountPage() {
 
                     <div className="mt-4">
                       <AccountOrderPaymentPanel
+                        key={selectedOrder.id}
                         order={selectedOrder}
                         onOrderUpdate={(updatedOrder) => {
                           setOrders((current) =>

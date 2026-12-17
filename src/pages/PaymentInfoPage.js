@@ -38,7 +38,7 @@ function PaymentInfoFallbackPage() {
       <div className="rounded-2xl border border-ink/10 bg-white/90 p-5 shadow-sm space-y-3">
         <h2 className="text-lg font-semibold">Доставка после оплаты</h2>
         <p className="text-sm text-muted">
-          Финальную стоимость и варианты доставки согласует менеджер. После оплаты заказа он свяжется с вами, уточнит адрес и предложит доступные способы получения.
+          После оплаты заказа менеджер свяжется с вами, уточнит адрес и предложит доступные способы получения.
         </p>
         <ul className="list-disc list-inside text-sm text-muted space-y-1">
           <li>Онлайн-чеки 54-ФЗ формирует платёжный сервис и отправляет на электронную почту.</li>

@@ -83,7 +83,7 @@ export function normalizePaymentSession(session = {}, { returnUrl } = {}) {
     paymentId:
       safeString(safeSession.paymentId) ||
       safeString(safeSession.id),
-    confirmationUrl: safeString(safeSession.confirmationUrl),
+    confirmationUrl: paymentRedirect(safeSession.confirmationUrl),
     confirmationType: normalizeConfirmationMode(safeSession.confirmationType),
     confirmationToken: safeString(safeSession.confirmationToken),
     returnUrl: safeString(returnUrl) || safeString(safeSession.returnUrl)
@@ -124,10 +124,7 @@ export function getConfirmationPaymentHint(config = FALLBACK_PAYMENT_CONFIG) {
       ? 'После подтверждения заказа откроется встроенная защищённая форма оплаты.'
       : `После подтверждения заказа откроется встроенная защищённая форма ${paymentConfig.providerName}.`;
   }
-  if (paymentConfig.providerName === FALLBACK_PAYMENT_CONFIG.providerName) {
-    return 'Или оплатите картой на следующем шаге на защищённой странице оплаты.';
-  }
-  return `Или оплатите картой на следующем шаге через ${paymentConfig.providerName}.`;
+  return `После подтверждения заказа откроется защищённая страница ${paymentConfig.providerName}.`;
 }
 
 export function getOrderPaymentNotice(config = FALLBACK_PAYMENT_CONFIG, orderStatus = 'PENDING') {
@@ -148,12 +145,32 @@ export function getOrderPaymentNotice(config = FALLBACK_PAYMENT_CONFIG, orderSta
   return {
     type: 'info',
     title: 'Оплата ещё не подтверждена',
-    message:
-      paymentConfig.confirmationMode === 'EMBEDDED'
-        ? `Если встроенная форма ${paymentConfig.providerName} закрылась или соединение оборвалось, ` +
-          'можно безопасно открыть её снова и затем проверить статус заказа.'
-        : `Если страница ${paymentConfig.providerName} закрылась или соединение оборвалось, ` +
-          'можно безопасно вернуться к оплате и затем проверить статус заказа.',
+    message: paymentConfig.confirmationMode === 'EMBEDDED'
+      ? `Для оплаты откроется встроенная форма ${paymentConfig.providerName}. Если деньги уже списаны, проверьте статус.`
+      : `Оплатите заказ через ${paymentConfig.providerName}. Если деньги уже списаны, проверьте статус без повторной оплаты.`,
     ctaLabel: resumeLabel
   };
+}
+
+export function paymentStatusLabel(status) {
+  return ({
+    PENDING: 'Ожидает оплаты', COMPLETED: 'Оплачен', CANCELLED: 'Отменён',
+    FAILED: 'Не прошёл', REFUNDED: 'Возвращён', PROCESSING: 'В обработке'
+  })[status] || 'Уточняется';
+}
+
+export function canPayOrder(order) {
+  return order?.status === 'PENDING' && !['COMPLETED', 'REFUNDED'].includes(order.paymentSummary?.status);
+}
+
+function paymentRedirect(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password) return '';
+    const localTest = typeof window === 'undefined' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    const provider = url.hostname === 'yookassa.ru' || url.hostname.endsWith('.yookassa.ru');
+    return provider || (localTest && url.hostname === 'payments.example.test') ? url.href : '';
+  } catch {
+    return '';
+  }
 }

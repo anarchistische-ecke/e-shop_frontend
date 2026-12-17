@@ -56,13 +56,13 @@ test('customer can open embedded payment inside the SPA and return to the saved 
   await page.getByLabel(/Город/i).fill('Москва');
   await page.getByLabel(/Улица, дом/i).fill('Тестовая улица, 1');
   await expect(
-    page.locator('#checkout-form').getByText(/Доставка оплачивается отдельно после расчёта менеджером/i)
+    page.locator('#checkout-form').getByText(/Доставка бесплатно/i)
   ).toBeVisible();
   await page.getByLabel(/Улица, дом/i).press('Enter');
   await expect(page.getByRole('list', { name: 'Прогресс оформления заказа' }).locator('[aria-current="step"]')).toContainText('Проверка и оплата');
   await expect(page.locator('#checkout-review-title')).toBeFocused();
 
-  const reviewAction = { name: 'Перейти к оплате', exact: true };
+  const reviewAction = { name: /^Оплатить/ };
   const inFlowAction = page.locator('#checkout-form').getByRole('button', reviewAction);
   const stickyAction = page.locator('.checkout-mobile-action').getByRole('button', reviewAction);
 
@@ -74,12 +74,12 @@ test('customer can open embedded payment inside the SPA and return to the saved 
   await page.evaluate(() => window.scrollTo(0, 0));
   await stickyAction.click();
 
-  await expect(page).toHaveURL(/\/account\?order=order-e2e-1#orders$/);
+  await expect(page).toHaveURL(/\/order\/order-e2e-token$/);
   await expect(page.getByText('Защищённая форма оплаты')).toBeVisible();
   await expect(page.locator('[data-testid="mock-yookassa-widget"]')).toBeVisible();
 
   await page.locator('[data-testid="mock-yookassa-pay-button"]').click();
 
-  await expect(page).toHaveURL(/\/account\?order=order-e2e-1#orders$/);
-  await expect(page.getByRole('heading', { name: 'Ваш заказ' })).toBeVisible();
+  await expect(page).toHaveURL(/\/order\/order-e2e-token$/);
+  await expect(page.getByRole('heading', { name: /Заказ №/ })).toBeVisible();
 });

@@ -16,7 +16,7 @@ function DeliveryStep({
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">3</span>
           <div>
             <h2 className="text-2xl font-semibold">Доставка</h2>
-            <p className="text-sm text-muted">Проверьте условия отдельной оплаты доставки.</p>
+            <p className="text-sm text-muted">Проверьте условия получения заказа.</p>
           </div>
         </div>
         {!active ? (
@@ -36,7 +36,7 @@ function DeliveryStep({
               <div>
                 <p className="font-semibold">{deliveryLabel}</p>
                 <p className="mt-1 text-sm text-muted">{deliveryNotice}</p>
-                <p className="mt-2 text-xs text-ink/80">В итогах заказа доставка отображается как «рассчитывается».</p>
+                <p className="mt-2 text-xs text-ink/80">Способ получения согласуем до отправки.</p>
               </div>
             </div>
           </div>

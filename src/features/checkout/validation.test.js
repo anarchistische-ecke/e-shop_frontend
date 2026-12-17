@@ -4,6 +4,18 @@ import {
 } from './validation';
 
 describe('checkout validation', () => {
+  it('requires a reachable phone and a complete courier address, but accepts city-only pickup', () => {
+    for (const phone of ['1', '12345x67890', '+7999123456']) {
+      expect(validateCheckoutStep('contact', { phone }).phone).toBeTruthy();
+    }
+    for (const phone of ['8 (999) 123-45-67', '9991234567', '+79991234567', '+375291234567']) {
+      expect(validateCheckoutStep('contact', { phone }).phone).toBeUndefined();
+    }
+    const addressParts = { city: 'Москва', method: 'pickup' };
+    expect(validateCheckoutStep('address', { addressParts })).toEqual({});
+    expect(validateCheckoutStep('address', { addressParts: { ...addressParts, method: 'courier' } }).homeAddress).toBeTruthy();
+    expect(validateCheckoutStep('address', { addressParts: { ...addressParts, postalCode: '123' } }).homeAddress).toBeTruthy();
+  });
   it('validates manual checkout contact fields', () => {
     expect(
       validateCheckoutStep('contact', {
@@ -20,7 +32,7 @@ describe('checkout validation', () => {
 
   it('validates the manual home address step', () => {
     expect(validateCheckoutStep('address', { homeAddress: '' })).toEqual({
-      homeAddress: 'Укажите город и улицу с домом. Варианты и стоимость доставки согласует менеджер.'
+      homeAddress: 'Укажите город и улицу с домом.'
     });
   });
 

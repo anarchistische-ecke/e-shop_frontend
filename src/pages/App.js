@@ -50,12 +50,11 @@ function App({ routes = [] }) {
   const isChromeHiddenRoute = isChromeHiddenRoutePath(location.pathname);
   const isCheckoutRoute = location.pathname === '/checkout';
   const hasMobileCommerceAction =
-    location.pathname === '/cart' || location.pathname.startsWith('/product/');
+    location.pathname === '/cart' || location.pathname.startsWith('/product/') ||
+    location.pathname.startsWith('/order/') || location.pathname.startsWith('/pay/');
   const showMobileStickyMenu =
     !hasMobileCommerceAction &&
-    !isCheckoutRoute &&
-    !location.pathname.startsWith('/order/') &&
-    !location.pathname.startsWith('/pay/');
+    !isCheckoutRoute;
   const mainRef = useRef(null);
   const resolvedRoutes = useMemo(() => routes, [routes]);
 

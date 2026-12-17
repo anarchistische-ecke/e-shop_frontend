@@ -4,7 +4,7 @@ export const TRUST_LINKS = [
   {
     id: 'delivery',
     title: 'Доставка и возврат',
-    description: 'Доставка не входит в оплату товаров и согласуется отдельно до отправки.',
+    description: 'Способ и сроки доставки согласуем до отправки.',
     path: '/info/delivery'
   },
   {

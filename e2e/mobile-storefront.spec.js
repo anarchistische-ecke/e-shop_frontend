@@ -33,13 +33,13 @@ test('customer can add a product to cart and open checkout on mobile', async ({ 
   await expect(page.getByText('ТестКасса (карта / СБП)')).toBeVisible();
 
   const mobileCartAction = page.getByTestId('mobile-cart-checkout-bar').getByRole('button');
-  await expect(mobileCartAction).toHaveAccessibleDescription('Доставка оплачивается отдельно.');
+  await expect(mobileCartAction).toHaveAccessibleDescription('Доставка бесплатно');
 
   await mobileCartAction.click();
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(page.getByRole('heading', { name: 'Оформление заказа', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /Безопасная оплата/i })).toBeVisible();
   await expect(page.locator('.checkout-mobile-action').getByRole('button')).toHaveAccessibleDescription(
-    'Доставка оплачивается отдельно.'
+    'Доставка бесплатно'
   );
 });

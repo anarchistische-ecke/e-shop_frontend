@@ -8,7 +8,7 @@ import ConfirmationStep from './ConfirmationStep';
 import { CHECKOUT_STEPS } from './constants';
 import { CHECKOUT_TRUST_LINK_IDS, TRUST_LINKS_BY_ID } from '../../data/trustLinks';
 import { useCmsSiteSettings } from '../../contexts/CmsContentContext';
-import { DELIVERY_SEPARATE_PAYMENT_NOTE } from '../../utils/delivery';
+import { ORDER_DELIVERY_NOTE } from '../../utils/delivery';
 import { Button } from '../../components/ui';
 
 function CheckoutFlow({ checkout }) {
@@ -35,6 +35,8 @@ function CheckoutFlow({ checkout }) {
   }, [primaryActionKey]);
 
   useEffect(() => {
+    const invalid = formRef.current?.querySelector('[aria-invalid="true"]');
+    if (invalid && document.activeElement === document.body) invalid.focus();
     if (previousStep.current === checkout.activeStep) return;
     previousStep.current = checkout.activeStep;
     if (Object.values(checkout.fieldErrors).some(Boolean)) return;
@@ -64,6 +66,7 @@ function CheckoutFlow({ checkout }) {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:gap-8 xl:gap-10">
         <CheckoutSummary
+          isReview={isReview}
           items={checkout.items}
           itemsCount={checkout.itemsCount}
           pricing={checkout.pricing}
@@ -132,7 +135,6 @@ function CheckoutFlow({ checkout }) {
 
               <AddressStep
                 addressParts={checkout.addressParts}
-                deliveryNotice={checkout.deliveryNotice}
                 fieldErrors={checkout.fieldErrors}
                 submitLabel={checkout.submitLabel}
                 primaryActionRef={primaryActionRef}
@@ -178,7 +180,7 @@ function CheckoutFlow({ checkout }) {
           <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <div className="min-w-0">
               <p className="whitespace-nowrap text-lg font-semibold leading-tight tabular-nums">{checkout.formatRub(checkout.payableTotal)}</p>
-              <p id="mobile-checkout-delivery-note" className="mt-0.5 text-xs text-muted">{DELIVERY_SEPARATE_PAYMENT_NOTE}</p>
+              <p id="mobile-checkout-delivery-note" className="mt-0.5 text-xs text-muted">{ORDER_DELIVERY_NOTE}</p>
             </div>
             <Button
               type={checkout.safeRetryState ? 'button' : 'submit'}
@@ -188,7 +190,7 @@ function CheckoutFlow({ checkout }) {
               disabled={checkout.isSubmitting}
               aria-describedby="mobile-checkout-delivery-note"
             >
-              {checkout.submitLabel}
+              {isReview && !checkout.safeRetryState && !checkout.isSubmitting ? 'Оплатить' : checkout.submitLabel}
             </Button>
           </div>
         </div>

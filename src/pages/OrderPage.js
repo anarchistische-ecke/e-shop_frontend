@@ -1,3 +1,5 @@
+import { formatOrderStatus, getOrderTimeline, getOrderTrackingInfo } from '../utils/orderStatus';
+import { recordPaymentSession, trackReturnedPurchase } from '../utils/paymentAnalytics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { getPublicOrder, payPublicOrder, refreshPublicOrderPayment, requestMagicLink } from '../api';
@@ -11,33 +13,18 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   getAttributionSnapshot,
   METRIKA_GOALS,
-  trackEcommerce,
   trackGoal
 } from '../utils/metrika';
 import { createNotification } from '../utils/notifications';
 import {
   hasEmbeddedPaymentSession,
+  canPayOrder,
+  paymentStatusLabel,
   getOrderPaymentNotice,
   getPaymentSummaryLabel,
   normalizePaymentSession
 } from '../utils/payment';
 import { buildAbsoluteAppUrl } from '../utils/url';
-
-const statusLabels = {
-  PENDING: 'Ожидает оплаты',
-  PROCESSING: 'В обработке',
-  DELIVERED: 'Доставлен',
-  CANCELLED: 'Отменён',
-  PAID: 'Оплачен',
-  REFUNDED: 'Возврат выполнен',
-};
-
-const timelineSteps = [
-  { key: 'PENDING', title: 'Заказ создан' },
-  { key: 'PAID', title: 'Оплата подтверждена' },
-  { key: 'MANAGER', title: 'Менеджер свяжется с вами' },
-  { key: 'DELIVERY', title: 'Доставка будет согласована' },
-];
 
 function SuccessIcon() {
   return (
@@ -87,7 +74,19 @@ function OrderPage() {
   );
 
   const refreshTimerRef = useRef(null);
-  const purchaseTrackedRef = useRef(false);
+  const inlinePayRef = useRef(null);
+  const [payVisible, setPayVisible] = useState(false);
+  const paymentInFlight = useRef(false);
+
+  useEffect(() => {
+    const action = inlinePayRef.current;
+    if (!action || !window.IntersectionObserver) return undefined;
+    const observer = new window.IntersectionObserver(([entry]) => {
+      setPayVisible(entry.intersectionRatio >= 0.99);
+    }, { threshold: 0.99, rootMargin: '-80px 0px -90px 0px' });
+    observer.observe(action);
+    return () => observer.disconnect();
+  }, [order?.id, order?.status, isLoading, paymentSession]);
   const managerLinkOpenedTrackedRef = useRef(false);
 
   useEffect(() => {
@@ -96,6 +95,7 @@ function OrderPage() {
 
   useEffect(() => {
     let mounted = true;
+    setOrder(null);
     setIsLoading(true);
     setStatus(null);
 
@@ -157,9 +157,7 @@ function OrderPage() {
   };
 
   useEffect(() => {
-    if (!order) return undefined;
-    const currentStatus = order.status || 'PENDING';
-    const shouldPoll = currentStatus === 'PENDING' || currentStatus === 'PROCESSING';
+    const shouldPoll = canPayOrder(order);
     if (!shouldPoll) return undefined;
 
     let active = true;
@@ -170,7 +168,7 @@ function OrderPage() {
       if (!active) return;
       attempts += 1;
       await refreshPaymentStatus({ silent: true });
-      if (attempts >= maxAttempts) {
+      if (!active || attempts >= maxAttempts) {
         active = false;
         return;
       }
@@ -185,7 +183,7 @@ function OrderPage() {
         window.clearTimeout(refreshTimerRef.current);
       }
     };
-  }, [order]);
+  }, [order?.id, order?.status, order?.paymentSummary?.status, token]);
 
   useEffect(() => {
     if (!order || managerLinkOpenedTrackedRef.current) return;
@@ -207,31 +205,7 @@ function OrderPage() {
   );
 
   useEffect(() => {
-    if (!order || purchaseTrackedRef.current) return;
-    const nextStatus = order.status || 'PENDING';
-    if (nextStatus !== 'PAID' && nextStatus !== 'DELIVERED') return;
-
-    const orderItems = Array.isArray(order.items) ? order.items : [];
-    trackEcommerce('purchase', {
-      orderId: order.id,
-      revenue: moneyToNumber(order.totalAmount || order.total),
-      currencyCode: 'RUB',
-      coupon: order.promoCode || order.discountCode || '',
-      products: orderItems.map((item) => ({
-        id: item.variantId || item.productId || item.id,
-        name: item.productName || item.name,
-        variantName: item.variantName || item.sku,
-        price: item.unitPrice || item.unitPriceAmount,
-        quantity: item.quantity,
-        discount: item.discountAmount
-      }))
-    });
-    trackGoal(METRIKA_GOALS.PURCHASE, {
-      order_id: order.id,
-      total: Math.round(moneyToNumber(order.totalAmount || order.total)),
-      items: orderItems.length,
-    });
-    purchaseTrackedRef.current = true;
+    trackReturnedPurchase(order);
   }, [order]);
 
   useEffect(() => {
@@ -245,7 +219,9 @@ function OrderPage() {
   }, [order]);
 
   const handlePay = async () => {
+    if (!canPayOrder(order) || paymentInFlight.current) return;
     if (!receiptEmail.trim()) {
+      document.getElementById('order-receipt-email')?.focus();
       setStatus(createNotification({
         type: 'error',
         title: 'Укажите электронную почту для чека',
@@ -254,6 +230,7 @@ function OrderPage() {
       return;
     }
 
+    paymentInFlight.current = true;
     setIsPaying(true);
     setStatus(null);
     try {
@@ -264,14 +241,16 @@ function OrderPage() {
         confirmationMode: isPaymentConfigLoaded ? paymentConfig.confirmationMode : undefined,
         analyticsAttribution: getAttributionSnapshot()
       });
-      trackGoal(METRIKA_GOALS.MANAGER_LINK_PAYMENT_STARTED, {
-        order_id: order?.id,
-        payment_mode: paymentConfig.confirmationMode || ''
-      });
-
       const nextPaymentSession = normalizePaymentSession(response, {
         returnUrl: orderReturnUrl
       });
+      const ready = recordPaymentSession(order, nextPaymentSession, 'order');
+      if (ready && (order.managerSubject || order.managerName || order.createdByManager)) {
+        trackGoal(METRIKA_GOALS.MANAGER_LINK_PAYMENT_STARTED, {
+          order_id: order.id,
+          payment_mode: paymentConfig.confirmationMode || ''
+        });
+      }
       if (hasEmbeddedPaymentSession(nextPaymentSession)) {
         setPaymentSession(nextPaymentSession);
         return;
@@ -294,6 +273,7 @@ function OrderPage() {
         }
       }));
     } catch (err) {
+      recordPaymentSession(order, null, 'order');
       console.error('Payment creation failed:', err);
       setPaymentSession(null);
       setStatus(createNotification({
@@ -306,6 +286,7 @@ function OrderPage() {
         }
       }));
     } finally {
+      paymentInFlight.current = false;
       setIsPaying(false);
     }
   };
@@ -376,8 +357,8 @@ function OrderPage() {
   }
 
   const orderStatus = order.status || 'PENDING';
-  const statusLabel = statusLabels[orderStatus] || orderStatus;
-  const canPay = orderStatus === 'PENDING' || orderStatus === 'PROCESSING';
+  const statusLabel = formatOrderStatus(orderStatus);
+  const canPay = canPayOrder(order);
   const canRefresh = canPay;
   const paymentSummaryLabel = getPaymentSummaryLabel(paymentConfig);
   const paymentSummary = order.paymentSummary || null;
@@ -395,7 +376,23 @@ function OrderPage() {
       })
     : null;
 
-  const isConfirmed = orderStatus === 'PAID' || orderStatus === 'DELIVERED';
+  const tracking = getOrderTrackingInfo(order);
+  const timelineSteps = getOrderTimeline(order);
+  const closed = ['CANCELLED', 'REFUNDED'].includes(orderStatus);
+  const isConfirmed = !closed && (paymentSummary?.status === 'COMPLETED' || orderStatus === 'PAID');
+  const heading = ({
+    PENDING: isConfirmed ? 'Оплата получена' : 'Заказ ожидает оплаты',
+    PAID: 'Оплата получена', CANCELLED: 'Заказ отменён', REFUNDED: 'Возврат выполнен'
+  })[orderStatus] || statusLabel;
+  const nextStep = ({
+    PENDING: canPay ? 'Завершите оплату, чтобы мы могли подготовить заказ.' : 'Повторная оплата не требуется.',
+    PAID: 'Менеджер свяжется с вами для согласования доставки.',
+    PROCESSING: 'Заказ в обработке. Повторная оплата не требуется.',
+    CANCELLED: 'Этот заказ больше нельзя оплатить. Для покупки оформите новый заказ.',
+    REFUNDED: 'Средства возвращены. Срок зачисления зависит от банка.',
+    SHIPPED: 'Заказ передан службе доставки.',
+    READY_FOR_PICKUP: 'Заказ можно забрать в согласованном пункте выдачи.'
+  })[orderStatus] || '';
   const shipping = order.delivery || {};
   const contactName = order.contactName || order.customerName || '';
   const contactPhone = order.contactPhone || order.phone || '';
@@ -409,30 +406,15 @@ function OrderPage() {
     order.address ||
     'Адрес уточняется';
 
-  const managerDeliveryNotice = 'Финальную стоимость и варианты доставки согласует менеджер после оформления заказа.';
-  const paidManagerMessage = 'Наш менеджер свяжется с вами в ближайшее время.';
+  const managerDeliveryNotice = 'Способ и сроки согласуем с вами до отправки.';
   const managerContext = [
     order.managerName,
-    order.managerSubject,
     order.createdByManager ? 'заказ подготовил менеджер' : ''
   ].filter(Boolean).join(' · ');
-  const payButtonLabel = isPaymentRoute
-    ? `Оплатить ${total.toLocaleString('ru-RU')} ₽`
-    : paymentNotice?.ctaLabel || 'Перейти к оплате';
-
-  const statusRank = {
-    PENDING: 0,
-    PROCESSING: 0,
-    PAID: 2,
-    DELIVERED: 3,
-    CANCELLED: 0,
-    REFUNDED: 0,
-  };
-
-  const activeStage = statusRank[orderStatus] ?? 0;
+  const payButtonLabel = `Оплатить ${total.toLocaleString('ru-RU')} ₽`;
 
   return (
-    <div className="order-page page-section">
+    <div className="order-page page-section pb-28 lg:pb-12">
       <Seo
         title={isPaymentRoute ? `Оплата заказа ${String(order.id).slice(0, 8)}...` : `Заказ ${String(order.id).slice(0, 8)}...`}
         description={`Статус заказа: ${statusLabel}. Здесь можно проверить оплату, доставку и состав заказа.`}
@@ -456,33 +438,36 @@ function OrderPage() {
         <Card variant="soft" padding="md" className="mb-6 border-primary/25">
           <div className="flex items-start gap-3">
             <span className={`inline-flex h-10 w-10 items-center justify-center rounded-full ${isConfirmed ? 'bg-emerald-100 text-emerald-700' : 'bg-secondary text-ink/75'}`}>
-              <SuccessIcon />
+              {isConfirmed ? <SuccessIcon /> : closed ? '–' : 'i'}
             </span>
             <div>
               <p className="text-lg font-semibold">
-                {isConfirmed ? 'Оплата получена' : 'Заказ принят в обработку'}
+                {heading}
               </p>
               <p className="text-sm text-muted mt-1">
                 Номер заказа: <span className="font-semibold text-ink">{String(order.id).slice(0, 12)}</span>
               </p>
-              {contactEmail ? (
+              {contactEmail && !closed ? (
                 <p className="text-sm text-muted mt-1">
                   Чек 54-ФЗ и обновления отправим на {maskEmail(contactEmail)}.
                 </p>
               ) : null}
               <p className="text-sm text-muted mt-1">
-                {isConfirmed ? paidManagerMessage : managerDeliveryNotice}
+                {nextStep}
               </p>
             </div>
           </div>
 
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <Button type="button" block variant="secondary">Отслеживать заказ</Button>
+            {closed ? <Button as={Link} to="/catalog">Выбрать товары заново</Button> : null}
+            {!closed && tracking.url ? (
+              <Button as="a" href={tracking.url} target="_blank" rel="noreferrer" variant="secondary">{tracking.label}</Button>
+            ) : !closed && tracking.number ? <p>{tracking.carrier} · {tracking.label}</p> : null}
             <Button type="button" block variant="secondary" onClick={handleSaveOrder} disabled={isSavingOrder}>
               {isSavingOrder ? 'Отправляем...' : 'Сохранить заказ'}
             </Button>
-            <Button as={Link} to="/usloviya-prodazhi#return" block variant="secondary">Оформить возврат</Button>
-            <Button as={Link} to="/info/delivery" block variant="ghost">Связаться с поддержкой</Button>
+            {['PAID', 'DELIVERED', 'RECEIVED', 'COMPLETED'].includes(orderStatus) ? <Button as={Link} to="/usloviya-prodazhi#return" block variant="secondary">Условия возврата</Button> : null}
+            <Button as={Link} to="/info/delivery#delivery-contact" block variant="ghost">Связаться с поддержкой</Button>
           </div>
         </Card>
 
@@ -501,7 +486,7 @@ function OrderPage() {
 
         {isPaymentRoute && managerContext ? (
           <Card variant="quiet" padding="sm" className="mb-6 text-sm">
-            <p className="font-semibold">Контекст менеджера</p>
+            <p className="font-semibold">Заказ от менеджера</p>
             <p className="mt-1 text-muted">{managerContext}</p>
           </Card>
         ) : null}
@@ -512,7 +497,7 @@ function OrderPage() {
               <h2 className="text-xl font-semibold mb-4">Доставка и связь</h2>
               <ol className="space-y-3">
                 {timelineSteps.map((step, index) => {
-                  const isDone = index <= activeStage;
+                  const isDone = step.done;
                   return (
                     <li key={step.key} className="grid grid-cols-[26px_minmax(0,1fr)] items-center gap-3">
                       <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${isDone ? 'bg-primary text-white' : 'bg-secondary text-muted'}`}>
@@ -529,7 +514,7 @@ function OrderPage() {
                 {contactPhone ? <p><span className="text-muted">Телефон:</span> {contactPhone}</p> : null}
                 {contactEmail ? <p><span className="text-muted">Электронная почта:</span> {contactEmail}</p> : null}
                 <p><span className="text-muted">Адрес:</span> {deliveryAddress}</p>
-                <p><span className="text-muted">Доставка:</span> {managerDeliveryNotice}</p>
+
               </Card>
             </Card>
 
@@ -545,9 +530,9 @@ function OrderPage() {
                     >
                       <div>
                         <div className="font-semibold">{item.productName || 'Товар'}</div>
-                        <div className="text-xs text-muted">{item.variantName || item.variantId}</div>
+                        <div className="text-xs text-muted">{item.variantName || item.size || ''}</div>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 whitespace-nowrap text-right">
                         <div className="font-semibold">{unitPrice.toLocaleString('ru-RU')} ₽</div>
                         <div className="text-xs text-muted">× {item.quantity}</div>
                       </div>
@@ -558,7 +543,7 @@ function OrderPage() {
             </Card>
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--site-header-height)+1rem)] self-start">
+          <aside className={`space-y-4 ${canPay ? 'order-first lg:order-none' : ''} lg:sticky lg:top-[calc(var(--site-header-height)+1rem)] self-start`}>
             <Card padding="md">
               <h3 className="text-xl font-semibold mb-4">Итоги заказа</h3>
               <div className="flex justify-between mb-2 text-sm">
@@ -567,7 +552,7 @@ function OrderPage() {
               </div>
               <div className="flex justify-between mb-2 text-sm">
                 <span>Доставка</span>
-                <span>Согласует менеджер</span>
+                <span>Бесплатно · 0 ₽</span>
               </div>
               <div className="flex justify-between mb-2 text-sm text-muted">
                 <span>Оплата</span>
@@ -577,7 +562,7 @@ function OrderPage() {
                 <div className="rounded-2xl border border-ink/10 bg-white/80 px-3 py-3 text-xs text-muted space-y-1">
                   <div className="flex justify-between gap-3">
                     <span>Статус платежа</span>
-                    <span className="font-semibold text-ink">{paymentSummary.status}</span>
+                    <span className="font-semibold text-ink">{paymentStatusLabel(paymentSummary.status)}</span>
                   </div>
                   {receiptUrl ? (
                     <div className="flex justify-between gap-3">
@@ -614,6 +599,7 @@ function OrderPage() {
                     <label className="block text-sm">
                       <span className="text-muted">Электронная почта для чека</span>
                       <Input
+                        id="order-receipt-email"
                         type="email"
                         value={receiptEmail}
                         onChange={(event) => setReceiptEmail(event.target.value)}
@@ -633,7 +619,7 @@ function OrderPage() {
                     />
                   ) : (
                     <>
-                      <Button block onClick={handlePay} disabled={isPaying}>
+                      <Button ref={inlinePayRef} block onClick={handlePay} disabled={isPaying}>
                         {isPaying
                           ? `Открываем ${paymentConfig.providerName}…`
                           : payButtonLabel}
@@ -657,9 +643,6 @@ function OrderPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-                    Оплата получена. {paidManagerMessage}
-                  </div>
                   {isPaymentRoute ? (
                     <Button as={Link} to="/login" variant="secondary" block>
                       Войти и видеть историю заказов
@@ -669,14 +652,15 @@ function OrderPage() {
               )}
             </Card>
 
-            <Card padding="sm" className="text-sm space-y-2">
-              <p className="font-semibold">Доставка после оплаты</p>
-              <p className="text-muted">{managerDeliveryNotice}</p>
-            </Card>
+            {['PENDING', 'PAID'].includes(orderStatus) ? (
+              <Card padding="sm" className="text-sm space-y-2">
+                <p className="text-muted">{managerDeliveryNotice}</p>
+              </Card>
+            ) : null}
           </aside>
         </div>
       </div>
-      {isPaymentRoute && canPay && !showEmbeddedPayment ? (
+      {canPay && order.receiptEmail && !showEmbeddedPayment && !payVisible ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/92 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-18px_36px_rgba(43,39,34,0.12)] backdrop-blur lg:hidden">
           <div className="page-shell py-2.5">
             <Button block onClick={handlePay} disabled={isPaying}>

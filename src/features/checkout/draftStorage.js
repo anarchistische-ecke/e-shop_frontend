@@ -3,10 +3,8 @@ import { CHECKOUT_DRAFT_TTL_MS, CHECKOUT_DRAFT_VERSION } from './constants';
 const STORAGE_PREFIX = 'checkout-draft:v1:';
 
 function getDraftStorage() {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return null;
-  }
-  return window.localStorage;
+  try { return typeof window === 'undefined' ? null : window.localStorage; }
+  catch { return null; }
 }
 
 export function buildCheckoutDraftKey(cartId) {
@@ -37,7 +35,6 @@ export function loadCheckoutDraft(cartId) {
     }
     return migrated;
   } catch (err) {
-    storage.removeItem(buildCheckoutDraftKey(cartId));
     return null;
   }
 }
@@ -78,18 +75,20 @@ export function migrateCheckoutDraft(payload) {
 export function saveCheckoutDraft(cartId, draft) {
   const storage = getDraftStorage();
   if (!storage || !cartId) return;
-  storage.setItem(
-    buildCheckoutDraftKey(cartId),
-    JSON.stringify({
-      version: CHECKOUT_DRAFT_VERSION,
-      savedAt: Date.now(),
-      ...draft
-    })
-  );
+  try {
+    storage.setItem(
+      buildCheckoutDraftKey(cartId),
+      JSON.stringify({
+        version: CHECKOUT_DRAFT_VERSION,
+        savedAt: Date.now(),
+        ...draft
+      })
+    );
+  } catch { /* Quota limits must not interrupt checkout. */ }
 }
 
 export function clearCheckoutDraft(cartId) {
   const storage = getDraftStorage();
   if (!storage || !cartId) return;
-  storage.removeItem(buildCheckoutDraftKey(cartId));
+  try { storage.removeItem(buildCheckoutDraftKey(cartId)); } catch { /* Storage can be disabled. */ }
 }

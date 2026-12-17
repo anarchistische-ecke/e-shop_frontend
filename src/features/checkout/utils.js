@@ -21,7 +21,7 @@ export function mapBackendField(field = '') {
   if (normalized === 'receiptEmail' || normalized === 'email') return 'email';
   if (normalized === 'customerName' || normalized === 'contactName' || normalized === 'name') return 'customerName';
   if (normalized === 'phone' || normalized === 'contactPhone') return 'phone';
-  if (normalized === 'homeAddress' || normalized === 'address') return 'homeAddress';
+  if (normalized.startsWith('addressParts.') || normalized === 'homeAddress' || normalized === 'address') return 'homeAddress';
   return '';
 }
 
