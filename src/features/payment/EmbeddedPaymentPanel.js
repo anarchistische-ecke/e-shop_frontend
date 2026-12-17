@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import PaymentMethods from './PaymentMethods';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { METRIKA_GOALS, trackGoal } from '../../utils/metrika';
 import NotificationBanner from '../../components/NotificationBanner';
 import { Button, Card } from '../../components/ui';
 import { createNotification } from '../../utils/notifications';
@@ -19,10 +19,8 @@ function createWidgetNotification(error, providerName) {
   });
 }
 
-const widgetMethods = { SBP: 'sbp', CARD: 'bank_card', SBERPAY: 'sberbank', YOOMONEY: 'yoo_money' };
-
 function EmbeddedPaymentPanel({
-  paymentChoice,
+  source = 'order',
   amountLabel,
   paymentConfig,
   paymentSession,
@@ -38,20 +36,11 @@ function EmbeddedPaymentPanel({
   const [widgetState, setWidgetState] = useState('idle');
   const [widgetError, setWidgetError] = useState(null);
 
-  const [useStandardForm, setUseStandardForm] = useState(false);
-  const method = useStandardForm ? undefined : widgetMethods[paymentChoice?.selected?.code];
+  const viewedToken = useRef(null);
   const providerName = paymentConfig?.providerName || 'платёжного партнёра';
   const canRenderWidget = Boolean(
     paymentSession?.confirmationToken &&
     paymentSession?.returnUrl
-  );
-
-  const secureNote = useMemo(
-    () =>
-      providerName === 'Онлайн-оплата'
-        ? 'Номер карты, срок действия и CVC обрабатываются платёжным провайдером в отдельной защищённой форме.'
-        : `Номер карты, срок действия и CVC обрабатываются ${providerName} в отдельной защищённой форме.`,
-    [providerName]
   );
 
   useEffect(() => {
@@ -68,6 +57,7 @@ function EmbeddedPaymentPanel({
     }
 
     let active = true;
+    let failed = false;
     let mountedWidget = null;
     const container = document.getElementById(containerId);
     if (container) {
@@ -79,12 +69,7 @@ function EmbeddedPaymentPanel({
 
     const handleError = (error) => {
       if (!active) return;
-      // Some shops/devices have no individual widget for the requested method.
-      // Keep the same token and let YooKassa display its full form in that case.
-      if (method) {
-        setUseStandardForm(true);
-        return;
-      }
+      failed = true;
       setWidgetState('error');
       setWidgetError(createWidgetNotification(error, providerName));
     };
@@ -98,13 +83,14 @@ function EmbeddedPaymentPanel({
         mountedWidget = new WidgetConstructor({
           confirmation_token: paymentSession.confirmationToken,
           return_url: paymentSession.returnUrl,
-          ...(method ? { customization: { payment_methods: [method] } } : {}),
           error_callback: handleError
         });
         widgetRef.current = mountedWidget;
         await mountedWidget.render(containerId);
-        if (!active) {
-          return;
+        if (!active || failed) return;
+        if (viewedToken.current !== paymentSession.confirmationToken) {
+          viewedToken.current = paymentSession.confirmationToken;
+          trackGoal(METRIKA_GOALS.PAYMENT_METHOD_VIEW, { source, payment_mode: 'EMBEDDED' });
         }
         setWidgetState('ready');
       })
@@ -126,7 +112,7 @@ function EmbeddedPaymentPanel({
     };
   }, [
     canRenderWidget,
-    method,
+    source,
     containerId,
     paymentConfig?.widgetScriptUrl,
     paymentSession?.confirmationToken,
@@ -140,25 +126,18 @@ function EmbeddedPaymentPanel({
       id="embedded-payment-panel"
       variant="soft"
       padding="sm"
-      className={`min-w-0 scroll-mt-[calc(var(--site-header-height)+1rem)] border-primary/20 ${className}`.trim()}
+      className={`min-w-0 border-primary/20 max-sm:!p-2 max-[355px]:-mx-3 sm:!p-5 ${className}`.trim()}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-[0.18em] text-muted">Защищённая форма оплаты</p>
-          <h3 className="mt-1 text-xl font-semibold">{amountLabel || providerName}</h3>
-        </div>
-        {paymentSession?.paymentId ? (
-          <span className="rounded-full border border-ink/10 bg-white/85 px-3 py-1 text-xs text-muted">
-            Платёж #{String(paymentSession.paymentId).slice(0, 8)}
-          </span>
-        ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-1 px-2 py-2">
+        <h2 className="text-xl font-semibold sm:text-2xl">{amountLabel || providerName}</h2>
+        <span className="inline-flex items-center gap-1 text-xs text-primary">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="11" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+          </svg>
+          Защищённая форма оплаты
+        </span>
       </div>
-
-      {method ? (
-        <PaymentMethods compact choice={paymentChoice} disabled={isStarting} />
-      ) : useStandardForm ? (
-        <p role="status" className="mt-2 text-sm">Выберите доступный способ в форме ЮKassa ниже.</p>
-      ) : null}
       {widgetError ? (
         <NotificationBanner notification={widgetError} className="mt-4" />
       ) : null}
@@ -179,13 +158,8 @@ function EmbeddedPaymentPanel({
           className={widgetError ? 'hidden' : 'min-h-[220px]'}
         />
 
-        <div className="mt-4 space-y-2 text-xs text-muted">
-          <p>{secureNote}</p>
-          <p>После подтверждения банк или дополнительная проверка при необходимости вернут вас на страницу заказа.</p>
-        </div>
       </div>
-
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-ink/10 pt-2">
         {widgetError && <Button
           variant="secondary"
           onClick={() => {

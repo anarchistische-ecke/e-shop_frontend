@@ -53,6 +53,13 @@ describe('payment lifecycle', () => {
     expect(trackGoal).not.toHaveBeenCalledWith('purchase_paid', expect.anything());
   });
 
+  it('does not carry an earlier SBP choice into a standard widget payment', () => {
+    recordPaymentSession(order, redirect, 'checkout', 'SBP');
+    recordPaymentSession(order, { confirmationType: 'EMBEDDED', confirmationToken: 'fixture' }, 'order');
+    trackReturnedPurchase({ ...order, status: 'PAID' });
+    expect(trackGoal).toHaveBeenCalledWith('purchase', expect.objectContaining({ payment_method: null }));
+  });
+
   it('rejects unusable sessions and does not infer a payment from a receipt visit', () => {
     for (const confirmationUrl of ['', 'http://yookassa.ru/', 'https://yookassa.ru.example.test/']) {
       expect(hasRedirectPaymentSession({ confirmationUrl })).toBe(false);

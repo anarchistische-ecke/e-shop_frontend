@@ -1,5 +1,5 @@
 import { paymentRequestOptions } from '../payment/widget';
-import { usePaymentChoice } from '../payment/PaymentMethods';
+import { usePaymentChoice, usesProviderChooser } from '../payment/PaymentMethods';
 import { recordPaymentSession, trackPaymentStart } from '../../utils/paymentAnalytics';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -113,7 +113,7 @@ function splitHomeAddress(value = '') {
 
 export function useCheckoutState() {
   const navigate = useNavigate();
-  const { items: liveItems, cartId, pricing, refreshPricing } = useContext(CartContext);
+  const { items: liveItems, cartId, pricing, refreshPricing, dismissLastAddedItem } = useContext(CartContext);
   const { tokenParsed, isAuthenticated, hasRole } = useAuth();
   const { paymentConfig, isPaymentConfigLoaded } = usePaymentConfig();
   const managerRole = readEnv('REACT_APP_KEYCLOAK_MANAGER_ROLE', 'manager') || 'manager';
@@ -212,11 +212,13 @@ export function useCheckoutState() {
   );
 
   const payableTotal = total;
+  const providerChooser = usesProviderChooser(paymentConfig);
   const paymentChoice = usePaymentChoice(paymentConfig, payableTotal, 'checkout', formDraft.paymentMethod,
     !(safeRetryState && initialAttempt.key && !formDraft.paymentMethod));
   // Preserve the original payload while restoring a timed-out attempt or loading config.
   const paymentMethod = safeRetryState && initialAttempt.key === attempt.key
     ? formDraft.paymentMethod
+    : providerChooser && isAuthenticated && savePaymentMethod ? 'CARD'
     : paymentChoice.selected?.code || (!isPaymentConfigLoaded ? formDraft.paymentMethod : undefined);
   const saveCard = isAuthenticated && savePaymentMethod && (!paymentMethod || paymentMethod === 'CARD');
   const deliveryLabel = ORDER_DELIVERY_LABEL;
@@ -595,6 +597,11 @@ export function useCheckoutState() {
       });
       completedOrder.current = true;
       clearCheckoutDraft(payload.cartId);
+      // The server consumed this cart. Re-read it without deleting any newer items.
+      if (orderId && cartId === payload.cartId) {
+        dismissLastAddedItem();
+        void refreshPricing();
+      }
       setSubmitPhase('redirecting');
       // Replace checkout before leaving so Back resumes the existing order.
       navigate(recoveryPath, {
@@ -710,6 +717,8 @@ export function useCheckoutState() {
     isAuthenticated,
     isPaymentConfigLoaded,
     items.length,
+    cartId,
+    dismissLastAddedItem,
     navigate,
     payableTotal,
     paymentConfig,
@@ -760,6 +769,7 @@ export function useCheckoutState() {
     topNotification,
     isSubmitting,
     paymentChoice,
+    providerChooser,
     savePaymentMethod,
     setSavePaymentMethod,
     expressMessage,

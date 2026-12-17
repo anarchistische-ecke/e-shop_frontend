@@ -446,8 +446,8 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
   return (
     <Card variant="tint" padding="sm" className="bg-white/90 shadow-none">
       <p className="text-xs uppercase tracking-[0.16em] text-muted">Оплата</p>
-      <p className="mt-2 text-sm font-semibold">{paymentSummaryLabel}</p>
-      {paymentNotice ? (
+      {!showEmbeddedPayment && <p className="mt-2 text-sm font-semibold">{paymentSummaryLabel}</p>}
+      {paymentNotice && !showEmbeddedPayment ? (
         <NotificationBanner
           notification={{
             type: paymentNotice.type,
@@ -476,7 +476,7 @@ function AccountOrderPaymentPanel({ order, initialPayment, onOrderUpdate }) {
       {showEmbeddedPayment ? (
         <EmbeddedPaymentPanel
           key={normalizedPaymentSession.paymentId}
-          paymentChoice={paymentChoice}
+          source="account"
           paymentConfig={paymentConfig}
           paymentSession={normalizedPaymentSession}
           isStarting={isPaying}

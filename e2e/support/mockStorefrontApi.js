@@ -736,6 +736,7 @@ async function mockStorefrontApi(page, overrides = {}) {
     if (pathname === '/orders/checkout' && method === 'POST') {
       stats.checkoutRequests += 1;
       stats.checkoutPayloads.push(request.postDataJSON());
+      if (checkoutResponse?.order?.id) cartState.items = [];
       return fulfillJson(route, clone(checkoutResponse));
     }
 

@@ -23,7 +23,6 @@ import {
   hasEmbeddedPaymentSession,
   canPayOrder,
   paymentStatusLabel,
-  getOrderPaymentNotice,
   getPaymentSummaryLabel,
   normalizePaymentSession
 } from '../utils/payment';
@@ -225,11 +224,6 @@ function OrderPage() {
     location.state?.paymentMethod);
   const paymentMethod = paymentChoice.selected?.code;
 
-  useEffect(() => {
-    if (!hasEmbeddedPaymentSession(paymentSession) || !canPayOrder(order)) return;
-    document.getElementById('embedded-payment-panel')?.scrollIntoView({ block: 'start' });
-  }, [order?.id, order?.status, paymentSession?.paymentId, isLoading]);
-
   const handlePay = async () => {
     if (!canPayOrder(order) || paymentInFlight.current) return;
     if (!receiptEmail.trim()) {
@@ -374,23 +368,11 @@ function OrderPage() {
   const orderStatus = order.status || 'PENDING';
   const statusLabel = formatOrderStatus(orderStatus);
   const canPay = canPayOrder(order);
-  const canRefresh = canPay;
   const paymentSummaryLabel = getPaymentSummaryLabel(paymentConfig);
   const paymentSummary = order.paymentSummary || null;
   const receiptUrl = paymentSummary?.receiptUrl || '';
   const refundedAmount = moneyToNumber(paymentSummary?.refundedAmount);
   const showEmbeddedPayment = canPay && hasEmbeddedPaymentSession(paymentSession);
-  const paymentNotice = canPay
-    ? getOrderPaymentNotice(paymentConfig, orderStatus)
-    : null;
-  const paymentRecoveryNotice = canPay && !showEmbeddedPayment
-    ? createNotification({
-        type: paymentNotice.type,
-        title: paymentNotice.title,
-        message: paymentNotice.message
-      })
-    : null;
-
   const tracking = getOrderTrackingInfo(order);
   const timelineSteps = getOrderTimeline(order);
   const closed = ['CANCELLED', 'REFUNDED'].includes(orderStatus);
@@ -439,6 +421,7 @@ function OrderPage() {
         robots="noindex,nofollow"
       />
       <div className="page-shell">
+        {!canPay && <>
         <div className="section-header mb-6">
           <div>
             <p className="text-xs uppercase tracking-[0.3em] text-muted">Заказ</p>
@@ -489,6 +472,7 @@ function OrderPage() {
           </div>
         </Card>
 
+        </>}
         {status ? <NotificationBanner notification={status} className="mb-6" /> : null}
 
         {isPaymentRoute && isInAppBrowser ? (
@@ -509,19 +493,87 @@ function OrderPage() {
           </Card>
         ) : null}
 
-        {showEmbeddedPayment ? (
-          <div className="mx-auto mb-6 max-w-lg">
-            <EmbeddedPaymentPanel
-              amountLabel={`К оплате ${total.toLocaleString('ru-RU')} ₽`}
-              key={paymentSession.paymentId}
-              paymentChoice={paymentChoice}
-              paymentConfig={paymentConfig}
-              paymentSession={paymentSession}
-              isStarting={isPaying}
-              onRefreshStatus={() => refreshPaymentStatus()}
-            />
+        {canPay ? (
+          <div className="mx-auto max-w-5xl" data-testid="payment-layout">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h1 className="text-2xl font-semibold sm:text-3xl">
+                {isPaymentRoute ? 'Оплата заказа' : `Заказ №${String(order.id).slice(0, 8)}`}
+              </h1>
+              <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />
+                Заказ ожидает оплаты
+              </span>
+            </div>
+            <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:gap-6">
+              {showEmbeddedPayment ? (
+                <EmbeddedPaymentPanel
+                  amountLabel={`К оплате ${total.toLocaleString('ru-RU')} ₽`}
+                  key={paymentSession.paymentId}
+                  paymentConfig={paymentConfig}
+                  paymentSession={paymentSession}
+                  isStarting={isPaying}
+                  onRefreshStatus={() => refreshPaymentStatus()}
+                />
+              ) : (
+                <Card as="section" className="min-w-0 space-y-3">
+                  <h2 className="text-xl font-semibold">Оплата через {paymentConfig.providerName}</h2>
+                  {!order.receiptEmail && (
+                    <label className="block text-sm">
+                      Электронная почта для чека
+                      <Input id="order-receipt-email" type="email" value={receiptEmail}
+                        onChange={event => setReceiptEmail(event.target.value)} placeholder="pochta@example.ru" className="mt-2" />
+                    </label>
+                  )}
+                  <PaymentMethods choice={paymentChoice} disabled={isPaying} />
+                  <Button ref={inlinePayRef} block onClick={handlePay} disabled={isPaying}>
+                    {isPaying ? `Открываем ${paymentConfig.providerName}…` : payButtonLabel}
+                  </Button>
+                  {paymentChoice.legacy && (
+                    <HostedPaymentHelp order={order} disabled={isPaying || isRefreshing} refresh={() => refreshPaymentStatus()} />
+                  )}
+                  <p className="text-sm text-muted">Если деньги уже списаны, проверьте статус оплаты.</p>
+                  <Button type="button" block variant="secondary" onClick={() => refreshPaymentStatus()} disabled={isRefreshing}>
+                    {isRefreshing ? 'Проверяем оплату…' : 'Проверить статус оплаты'}
+                  </Button>
+                </Card>
+              )}
+              <Card as="aside" className="min-w-0 space-y-4 text-sm" data-testid="payment-summary">
+                <h2 className="text-xl font-semibold">Ваш заказ</h2>
+                <ul className="space-y-3">
+                  {(order.items || []).map(item => (
+                    <li key={item.id || item.variantId} className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 break-words">
+                        <p className="font-semibold">{item.productName || 'Товар'}</p>
+                        <p className="mt-1 text-muted">{[item.variantName || item.size, `${item.quantity} шт.`].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <span className="whitespace-nowrap font-medium">
+                        {(typeof item.payableTotalAmount === 'number'
+                          ? item.payableTotalAmount / 100
+                          : moneyToNumber(item.unitPrice ?? item.unit_price) * item.quantity).toLocaleString('ru-RU')} ₽
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="space-y-2 border-y border-ink/10 py-4">
+                  <div className="flex justify-between gap-3"><span>Доставка</span><span>Бесплатно</span></div>
+                  <div className="flex justify-between gap-3 text-lg font-semibold"><span>Итого</span><span>{total.toLocaleString('ru-RU')} ₽</span></div>
+                </div>
+                <div className="space-y-1 break-words">
+                  <p className="font-semibold">Доставка и связь</p>
+                  <p>{deliveryAddress}</p>
+                  <p className="text-muted">{[contactName, contactPhone].filter(Boolean).join(' · ')}</p>
+                  {contactEmail && <p className="text-muted">Чек отправим на {maskEmail(contactEmail)}</p>}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/10 pt-3">
+                  <button type="button" className="min-h-11 font-medium text-primary underline underline-offset-4" onClick={handleSaveOrder} disabled={isSavingOrder}>
+                    {isSavingOrder ? 'Отправляем…' : 'Сохранить заказ'}
+                  </button>
+                  <Link to="/info/delivery#delivery-contact" className="py-3 text-primary underline underline-offset-4">Связаться с поддержкой</Link>
+                </div>
+              </Card>
+            </div>
           </div>
-        ) : null}
+        ) : (
         <div className="page-grid--sidebar gap-8">
           <div className="space-y-6">
             <Card as="section" padding="lg">
@@ -574,7 +626,7 @@ function OrderPage() {
             </Card>
           </div>
 
-          <aside className={`space-y-4 ${canPay ? 'order-first lg:order-none' : ''} lg:sticky lg:top-[calc(var(--site-header-height)+1rem)] self-start`}>
+          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--site-header-height)+1rem)] self-start">
             <Card padding="md">
               <h3 className="text-xl font-semibold mb-4">Итоги заказа</h3>
               <div className="flex justify-between mb-2 text-sm">
@@ -617,69 +669,10 @@ function OrderPage() {
                 <span>{total.toLocaleString('ru-RU')} ₽</span>
               </div>
 
-              {canPay ? (
-                <div className="space-y-2">
-                  {paymentRecoveryNotice ? (
-                    <NotificationBanner notification={paymentRecoveryNotice} compact />
-                  ) : null}
-                  {order.receiptEmail ? (
-                    <p className="rounded-2xl border border-ink/10 bg-white/80 px-3 py-3 text-xs text-muted">
-                      Чек и обновления отправим на {order.receiptEmail}.
-                    </p>
-                  ) : (
-                    <label className="block text-sm">
-                      <span className="text-muted">Электронная почта для чека</span>
-                      <Input
-                        id="order-receipt-email"
-                        type="email"
-                        value={receiptEmail}
-                        onChange={(event) => setReceiptEmail(event.target.value)}
-                        placeholder="pochta@example.ru"
-                        className="mt-2"
-                      />
-                    </label>
-                  )}
-
-                  {showEmbeddedPayment ? (
-                    <Button block variant="secondary" onClick={() => document.getElementById('embedded-payment-panel')?.scrollIntoView()}>
-                      К форме оплаты
-                    </Button>
-                  ) : (
-                    <>
-                      <PaymentMethods choice={paymentChoice} disabled={isPaying} />
-                      <Button ref={inlinePayRef} block onClick={handlePay} disabled={isPaying}>
-                        {isPaying
-                          ? `Открываем ${paymentConfig.providerName}…`
-                          : payButtonLabel}
-                      </Button>
-                      {paymentChoice.legacy && (
-                        <HostedPaymentHelp order={order} disabled={isPaying || isRefreshing} refresh={() => refreshPaymentStatus()} />
-                      )}
-                      {canRefresh && (
-                        <Button
-                          type="button"
-                          block
-                          variant="secondary"
-                          onClick={() => refreshPaymentStatus()}
-                          disabled={isRefreshing}
-                        >
-                          {isRefreshing ? 'Проверяем оплату…' : 'Проверить статус оплаты'}
-                        </Button>
-                      )}
-                    </>
-                  )}
-                  <p className="text-xs text-muted">
-                    Пока заказ ожидает оплату, страница автоматически обновляет статус. После ответа банка подтверждение появится здесь.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {isPaymentRoute ? (
-                    <Button as={Link} to="/login" variant="secondary" block>
-                      Войти и видеть историю заказов
-                    </Button>
-                  ) : null}
-                </div>
+              {isPaymentRoute && (
+                <Button as={Link} to="/login" variant="secondary" block>
+                  Войти и видеть историю заказов
+                </Button>
               )}
             </Card>
 
@@ -690,6 +683,7 @@ function OrderPage() {
             ) : null}
           </aside>
         </div>
+        )}
       </div>
       {canPay && order.receiptEmail && !paymentMethod && !showEmbeddedPayment && !payVisible ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/92 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-18px_36px_rgba(43,39,34,0.12)] backdrop-blur lg:hidden">

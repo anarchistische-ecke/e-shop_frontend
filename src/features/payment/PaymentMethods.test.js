@@ -17,6 +17,10 @@ describe('storefront payment methods', () => {
     expect(paymentOptions({ ...config, methodSelection: false }, 100)).toEqual([]);
   });
 
+  it('leaves method choice to the standard widget for embedded-capable stores', () => {
+    expect(paymentOptions({ ...config, supportsEmbedded: true }, 12000)).toEqual([]);
+  });
+
   it.each(['payments/internal/confirmation', 'payments/external/confirmation',
     'api-pages/v2/payment-confirm/epl', 'checkout/payments/sbp'])('accepts YooKassa redirect %s on the exact HTTPS origin', (path) => {
     const confirmationUrl = 'https://yoomoney.ru/' + path + '?orderId=fixture';

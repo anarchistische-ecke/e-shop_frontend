@@ -75,7 +75,9 @@ export async function paymentRequestOptions(config, method, { saveCard, existing
   const redirect = { confirmationMode: config?.confirmationMode, paymentMethod: method };
   const embedded = { confirmationMode: 'EMBEDDED', paymentMethod: undefined };
   if (existingMode) return existingMode === 'EMBEDDED' ? embedded : redirect;
-  if (!method || !config?.supportsEmbedded || !config.methodSelection || saveCard) return redirect;
+  // Let YooKassa offer all methods within one payment. When the script is
+  // unavailable the hosted form can still offer the same choice.
+  if (!config?.supportsEmbedded || !config.methodSelection || saveCard || method) return redirect;
   let timer;
   try {
     const loaded = await Promise.race([

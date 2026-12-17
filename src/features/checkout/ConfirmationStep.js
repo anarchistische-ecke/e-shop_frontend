@@ -1,5 +1,5 @@
 import React from 'react';
-import PaymentMethods from '../payment/PaymentMethods';
+import PaymentMethods, { usesProviderChooser } from '../payment/PaymentMethods';
 import { Link } from 'react-router-dom';
 import { usePaymentConfig } from '../../contexts/PaymentConfigContext';
 import { getConfirmationPaymentHint, getPaymentSummaryLabel } from '../../utils/payment';
@@ -48,7 +48,19 @@ function ConfirmationStep({
             Изменить
           </Button>
         </div>
-        {paymentChoice?.selected ? (
+        {usesProviderChooser(paymentConfig) ? (
+          <div className="py-3">
+            <p className="font-semibold">Оплата через ЮKassa</p>
+            <p className="mt-1 text-muted">
+              {saveCard && onSaveCard ? 'Откроется форма оплаты картой.' : 'На следующем шаге выберите СБП, банковскую карту, SberPay или ЮMoney.'}
+            </p>
+            {onSaveCard && <label className="mt-2 flex min-h-11 items-center gap-2">
+              <input type="checkbox" checked={saveCard} disabled={isSubmitting || Boolean(safeRetryState)}
+                onChange={event => onSaveCard(event.target.checked)} />
+              Оплатить картой и сохранить её для будущих покупок
+            </label>}
+          </div>
+        ) : paymentChoice?.selected ? (
           <div className="pt-4">
             <PaymentMethods choice={paymentChoice} disabled={isSubmitting || Boolean(safeRetryState)}
               saveCard={saveCard} onSaveCard={onSaveCard} />

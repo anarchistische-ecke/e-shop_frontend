@@ -28,7 +28,8 @@ export function recordPaymentSession(order, session, source, method) {
   const usable = hasEmbeddedPaymentSession(session) || hasRedirectPaymentSession(session);
   if (usable && order?.id) {
     try {
-      rememberPaymentMethod(order.id, method);
+      if (hasEmbeddedPaymentSession(session)) window.sessionStorage.removeItem(intentKey(order.id) + ':method');
+      else rememberPaymentMethod(order.id, method);
       window.sessionStorage.setItem(intentKey(order.id), String(Date.now()));
     } catch { /* A browser with storage disabled can still pay. */ }
   }

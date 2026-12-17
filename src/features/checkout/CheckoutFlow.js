@@ -107,7 +107,7 @@ function CheckoutFlow({ checkout }) {
                 customerName={checkout.customerName}
                 phone={checkout.phone}
                 savePaymentMethod={checkout.savePaymentMethod}
-                saveCardOnReview={Boolean(checkout.paymentChoice?.selected)}
+                saveCardOnReview={Boolean(checkout.paymentChoice?.selected || checkout.providerChooser)}
                 isAuthenticated={checkout.isAuthenticated}
                 fieldErrors={checkout.fieldErrors}
                 onEmailChange={(value) => {

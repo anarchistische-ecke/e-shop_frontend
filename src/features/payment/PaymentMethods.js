@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { canPayOrder, hasEmbeddedPaymentSession } from '../../utils/payment';
-import { lastPaymentMethod, rememberPaymentMethod, trackPaymentStart } from '../../utils/paymentAnalytics';
+import { lastPaymentMethod } from '../../utils/paymentAnalytics';
 import { METRIKA_GOALS, trackGoal } from '../../utils/metrika';
 
 const options = [
@@ -10,8 +10,12 @@ const options = [
   { code: 'YOOMONEY', title: 'ЮMoney', hint: 'Кошелёк или привязанная карта', limit: 250000 }
 ];
 
+export function usesProviderChooser(config) {
+  return Boolean(config?.enabled && config.methodSelection && config.supportsEmbedded);
+}
+
 export function paymentOptions(config, amount) {
-  if (!config?.enabled || !config.methodSelection || config.confirmationMode !== 'REDIRECT') return [];
+  if (usesProviderChooser(config) || !config?.enabled || !config.methodSelection || config.confirmationMode !== 'REDIRECT') return [];
   return options.filter(({ code, limit }) => config.methods.includes(code) && amount >= 1 && amount <= limit);
 }
 
@@ -31,19 +35,14 @@ export function useOrderPaymentChoice(config, amount, source, order, session, in
   const pending = Boolean(order?.paymentSummary || order?.paymentId);
   const switchable = embedded || order?.paymentSummary?.confirmationType === 'EMBEDDED';
   const choice = usePaymentChoice(config, amount, source, lastPaymentMethod(order?.id) || initial,
-    canPayOrder(order) && (!pending || switchable));
+    canPayOrder(order) && !pending && !switchable);
   return {
     ...choice,
-    legacy: Boolean(config.methodSelection && pending && !switchable && canPayOrder(order)),
-    select(code) {
-      choice.select(code);
-      rememberPaymentMethod(order?.id, code);
-      if (embedded) trackPaymentStart(code, source);
-    }
+    legacy: Boolean(config.methodSelection && pending && !switchable && canPayOrder(order))
   };
 }
 
-export default function PaymentMethods({ choice, disabled, saveCard, onSaveCard, compact = false }) {
+export default function PaymentMethods({ choice, disabled, saveCard, onSaveCard }) {
   const { methods, selected, select, source } = choice;
   const visible = Boolean(selected);
   useEffect(() => {
@@ -52,15 +51,15 @@ export default function PaymentMethods({ choice, disabled, saveCard, onSaveCard,
   if (!selected) return null;
   return (
     <fieldset disabled={disabled} className="min-w-0 py-2">
-      <legend className="text-base font-semibold text-ink">{compact ? 'Изменить способ оплаты' : 'Способ оплаты'}</legend>
-      <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
+      <legend className="text-base font-semibold text-ink">Способ оплаты</legend>
+      <div className="grid gap-2">
         {methods.map(({ code, title, hint }) => (
-          <label key={code} className={`flex ${compact ? 'min-h-12 gap-2 px-2' : 'min-h-14 gap-3 px-3'} cursor-pointer items-center rounded-lg border py-2 transition-colors focus-within:ring-2 focus-within:ring-primary/40 ${selected.code === code ? 'border-primary bg-sky/50' : 'border-line bg-white hover:border-primary/50'}`}>
+          <label key={code} className={`flex min-h-14 gap-3 px-3 cursor-pointer items-center rounded-lg border py-2 transition-colors focus-within:ring-2 focus-within:ring-primary/40 ${selected.code === code ? 'border-primary bg-sky/50' : 'border-line bg-white hover:border-primary/50'}`}>
             <input type="radio" className="h-4 w-4 shrink-0 accent-primary" name="paymentMethod"
               value={code} checked={selected.code === code} onChange={() => select(code)} />
             <span>
-              <span className="block text-sm font-semibold text-ink">{compact && code === 'CARD' ? 'Карта' : title}</span>
-              {!compact && <span className="block text-xs leading-5 text-muted">{hint}</span>}
+              <span className="block text-sm font-semibold text-ink">{title}</span>
+              <span className="block text-xs leading-5 text-muted">{hint}</span>
             </span>
           </label>
         ))}
@@ -71,7 +70,7 @@ export default function PaymentMethods({ choice, disabled, saveCard, onSaveCard,
           Сохранить карту для будущих покупок
         </label>
       ) : null}
-      {!compact && <p className="mt-2 text-xs leading-5 text-muted">После нажатия «Оплатить» откроется защищённая форма ЮKassa.</p>}
+      <p className="mt-2 text-xs leading-5 text-muted">После нажатия «Оплатить» откроется защищённая форма ЮKassa.</p>
     </fieldset>
   );
 }
