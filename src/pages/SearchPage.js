@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Seo from '../components/Seo';
 import ProductCard from '../components/ProductCard';
@@ -37,15 +37,19 @@ function SearchPage() {
   }, [params.page, params.query]);
 
   const hasQuery = Boolean(normalizeSearchText(params.query));
+  const showSuggestions = hasQuery && !list.loading && !list.pagedProducts.length;
+  const suggestionQuery = useDeferredValue(showSuggestions ? searchInput || params.query : '');
   const autocompleteData = useMemo(
-    () =>
-      buildAutocompleteData({
-        query: searchInput || params.query,
+    () => {
+      if (!showSuggestions || !suggestionQuery) return null;
+      return buildAutocompleteData({
+        query: suggestionQuery,
         products,
         categories,
         scopeToken: params.scope
-      }),
-    [categories, params.query, params.scope, products, searchInput]
+      });
+    },
+    [categories, params.scope, products, showSuggestions, suggestionQuery]
   );
   const topCategories = useMemo(() => list.navCategories.slice(0, 8), [list.navCategories]);
   const visibleProducts = hasQuery ? list.pagedProducts : [];
@@ -204,7 +208,7 @@ function SearchPage() {
                 <p className="text-sm text-muted">
                   {list.error ? 'Не удалось загрузить товары. Попробуйте ещё раз.' : 'Проверьте написание или попробуйте другой запрос.'}
                 </p>
-                {autocompleteData.suggestedQueries.length > 0 ? (
+                {autocompleteData?.suggestedQueries.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {autocompleteData.suggestedQueries.slice(0, 6).map((suggestion) => (
                       <FilterChip

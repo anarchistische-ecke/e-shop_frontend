@@ -36,7 +36,9 @@ test('inline search can navigate directly to a category on mobile', async ({ pag
   const searchInput = page.getByRole('searchbox', { name: 'Поиск товаров' });
   await searchInput.fill('Плед');
 
-  const categorySuggestion = page.getByRole('link', { name: /Пледы/i }).first();
+  const categorySuggestion = page
+    .getByRole('dialog', { name: 'Поиск по магазину' })
+    .getByRole('link', { name: /^Пледы/i });
   await expect(categorySuggestion).toBeVisible();
   await categorySuggestion.click();
 

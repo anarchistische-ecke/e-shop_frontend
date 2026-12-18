@@ -21,6 +21,32 @@ import { buildProductPath } from '../utils/url';
 import { trackProductClick } from '../utils/metrika';
 import { buildOfferMicrodata } from '../seo/schema';
 
+function WishlistButton({ product }) {
+  const { isWishlisted, toggle } = useContext(WishlistContext);
+  const isFavorite = isWishlisted(product);
+  const handleWishlistClick = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    toggle(product);
+  };
+
+  return (
+    <button
+      type="button"
+      className={`focus-ring-soft absolute right-1 top-1 inline-flex h-11 w-11 items-center justify-center rounded-md border transition sm:right-2 sm:top-2 ${
+        isFavorite
+          ? 'border-primary/25 bg-primary text-white'
+          : 'border-white/80 bg-white/95 text-ink hover:text-primary'
+      }`}
+      onClick={handleWishlistClick}
+      aria-label={isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+      aria-pressed={isFavorite}
+    >
+      <HeartIcon className="h-5 w-5" filled={isFavorite} />
+    </button>
+  );
+}
+
 function ProductCard({
   product,
   deferThumbnails = false,
@@ -36,7 +62,6 @@ function ProductCard({
   merchandisingLine
 }) {
   const location = useLocation();
-  const { isWishlisted, toggle } = useContext(WishlistContext);
   const primaryVariant = getPrimaryVariant(product);
   const productPath = buildProductPath(product);
   const productHref = product.preselectVariant && primaryVariant?.id
@@ -116,18 +141,15 @@ function ProductCard({
       position
     });
   };
-  const isFavorite = isWishlisted(product);
-  const handleWishlistClick = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    toggle(product);
-  };
+  const skipHover = !deferThumbnails || images.length < 2;
+  const handleMouseEnter = skipHover ? undefined : () => setIsHovered(true);
+  const handleMouseLeave = skipHover ? undefined : () => setIsHovered(false);
 
   return (
     <article
       className="product-card group flex h-full min-w-0 flex-col border-b border-ink/15 pb-3"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       itemProp={offerMicrodata ? 'itemListElement' : undefined}
       itemScope={Boolean(offerMicrodata) || undefined}
       itemType={offerMicrodata ? 'https://schema.org/Offer' : undefined}
@@ -178,19 +200,7 @@ function ProductCard({
             ) : null}
           </div>
         </Link>
-        <button
-          type="button"
-          className={`focus-ring-soft absolute right-1 top-1 inline-flex h-11 w-11 items-center justify-center rounded-md border transition sm:right-2 sm:top-2 ${
-            isFavorite
-              ? 'border-primary/25 bg-primary text-white'
-              : 'border-white/80 bg-white/95 text-ink hover:text-primary'
-          }`}
-          onClick={handleWishlistClick}
-          aria-label={isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-          aria-pressed={isFavorite}
-        >
-          <HeartIcon className="h-5 w-5" filled={isFavorite} />
-        </button>
+        <WishlistButton product={product} />
         {shouldRenderThumbnails ? (
           <div className={deferThumbnails ? 'absolute inset-x-1 bottom-1 rounded-md bg-white/90 p-1' : 'mt-1.5'}>
             <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
@@ -367,4 +377,4 @@ function ProductCardPurchaseActions({ product, onQuickView, showAddToCart }) {
   );
 }
 
-export default ProductCard;
+export default React.memo(ProductCard);
