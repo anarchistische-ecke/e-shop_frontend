@@ -1,10 +1,17 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { isTaplinkLanding } from '../../utils/taplink';
+import { METRIKA_GOALS, trackGoal } from '../../utils/metrika';
 import ResponsiveImage from '../media/ResponsiveImage';
 import { Button } from '../ui';
 
 export const HOME_HERO_FALLBACK_IMAGE = '/media/linen-bedroom.jpg';
 const HOME_HERO_MOBILE_IMAGE = { src: '/media/linen-bedroom-small.jpg' };
+
+const TAPLINK_COLLECTIONS = [
+  { label: 'Евро', filter: 'bedSize=euro' },
+  { label: 'Египетский хлопок', filter: 'fabric=egyptian-cotton' },
+];
 
 function HeroBanner({
   imageUrl,
@@ -22,6 +29,12 @@ function HeroBanner({
   actions,
   highlights = [],
 }) {
+  const { pathname, search } = useLocation();
+  const [showCollections, setShowCollections] = React.useState(false);
+  React.useEffect(() => {
+    setShowCollections(pathname === '/' && isTaplinkLanding(search, document.referrer));
+  }, [pathname, search]);
+
   return (
     <section
       id={anchorId || undefined}
@@ -46,7 +59,22 @@ function HeroBanner({
         <h1 className="m-0 max-w-[24ch] font-display text-[1.75rem] font-medium leading-[1.07] tracking-tight text-ink sm:text-[2rem] lg:text-[clamp(2.2rem,3.4vw,3.55rem)]">
           {title}{accent ? <> <span className="text-primary">{accent}</span></> : null}
         </h1>
-        {description ? <div className="max-w-[44ch] text-sm leading-[1.55] text-muted sm:text-base">{description}</div> : null}
+        {showCollections ? (
+          <nav aria-label="Подборки постельного белья" className="flex flex-wrap gap-2">
+            {TAPLINK_COLLECTIONS.map(({ label, filter }) => (
+              <Link
+                key={filter}
+                to={`/category/kpb?${filter}`}
+                className="focus-ring-soft inline-flex min-h-11 items-center rounded-full border border-primary/30 bg-white px-3 text-sm font-semibold text-primary hover:bg-secondary"
+                onClick={() => trackGoal(METRIKA_GOALS.CATEGORY_NAV_CLICK, {
+                  category: 'kpb', source: 'taplink_hero', collection: filter
+                })}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        ) : description ? <div className="max-w-[44ch] text-sm leading-[1.55] text-muted sm:text-base">{description}</div> : null}
 
         {featuredProduct ? (
           <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-primary">

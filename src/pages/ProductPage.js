@@ -28,6 +28,7 @@ import { useSsrData } from '../ssr/SsrDataContext';
 import {
   METRIKA_GOALS,
   trackGoal,
+  trackParams,
   trackProductDetail,
   trackProductList
 } from '../utils/metrika';
@@ -237,7 +238,7 @@ function ProductPage() {
   const location = useLocation();
   const requestedVariantId = new URLSearchParams(location.search).get('variant');
   const navigate = useNavigate();
-  const { addItem } = useContext(CartContext);
+  const { addItem, items: cartItems = [], dismissLastAddedItem } = useContext(CartContext);
   const { isWishlisted, toggle: toggleWishlist } = useContext(WishlistContext);
   const { routeData } = useSsrData();
   const { categories } = useProductDirectoryData();
@@ -251,6 +252,15 @@ function ProductPage() {
   const [selectedVariant, setSelectedVariant] = useState(() =>
     resolveInitialSelectedVariant(initialProduct, requestedVariantId)
   );
+  const availableStock = selectedVariant
+    ? getStockValue(selectedVariant)
+    : getStockValue(product);
+  const cartLine = selectedVariant?.id
+    ? cartItems.find((item) => item.variantId === selectedVariant.id)
+    : null;
+  const cartQuantity = Number(cartLine?.quantity) || 0;
+  const remainingStock = Math.max(0, availableStock - cartQuantity);
+  const showCheckout = cartQuantity > 0 && availableStock > 0;
   const [openAccordions, setOpenAccordions] = useState({});
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [bundleSelections, setBundleSelections] = useState({});
@@ -272,7 +282,7 @@ function ProductPage() {
   const variantMenuRef = useRef(null);
   const galleryGestureRef = useRef(null);
   const detailTrackedRef = useRef('');
-  const primaryAddToCartRef = useRef(null);
+  const primaryActionRef = useRef(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -280,7 +290,7 @@ function ProductPage() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !primaryAddToCartRef.current) {
+    if (typeof window === 'undefined' || !primaryActionRef.current) {
       return undefined;
     }
 
@@ -300,7 +310,7 @@ function ProductPage() {
         rootMargin: '0px 0px -72px 0px'
       }
     );
-    observer.observe(primaryAddToCartRef.current);
+    observer.observe(primaryActionRef.current);
     const handleMediaChange = () => updateVisibility();
     mediaQuery.addEventListener?.('change', handleMediaChange);
     handleMediaChange();
@@ -309,7 +319,7 @@ function ProductPage() {
       observer.disconnect();
       mediaQuery.removeEventListener?.('change', handleMediaChange);
     };
-  }, [product?.id, selectedVariant?.id]);
+  }, [product?.id, selectedVariant?.id, showCheckout, pendingAction]);
 
   useEffect(() => {
     const nextInputs = {
@@ -594,9 +604,6 @@ function ProductPage() {
     ? selectedVariant?.discountPercent || product?.discountPercent || Math.round(((oldPrice - price) / oldPrice) * 100)
     : 0;
 
-  const availableStock = selectedVariant
-    ? getStockValue(selectedVariant)
-    : getStockValue(product);
   const availabilityMeta = getAvailabilityMeta(availableStock, { selected: true });
   const availableVariants = useMemo(
     () => productVariants.filter((variant) => getStockValue(variant) > 0),
@@ -764,10 +771,8 @@ function ProductPage() {
   );
 
   useEffect(() => {
-    if (availableStock > 0) {
-      setQuantity((prev) => Math.max(1, Math.min(prev, availableStock)));
-    }
-  }, [availableStock]);
+    setQuantity((prev) => Math.max(1, Math.min(prev, remainingStock)));
+  }, [remainingStock]);
 
   useEffect(() => {
     if (!product?.id) return;
@@ -989,8 +994,9 @@ function ProductPage() {
     return true;
   };
 
+  const canAddQuantity = canPurchaseSelectedVariant && quantity <= remainingStock;
   const handleAddToCart = async () => {
-    if (!product || availableStock <= 0 || isCartActionPending) return false;
+    if (!product || !canAddQuantity) return false;
     setPendingAction('add');
     try {
       return await addSelectedVariantToCart();
@@ -1010,6 +1016,33 @@ function ProductPage() {
       setPendingAction('');
     }
   };
+
+  const renderCartContinuation = (mobile) => (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(10rem,1.3fr)] items-center gap-3">
+      <Link
+        to="/cart"
+        tabIndex={mobile && !showMobileCartBar ? -1 : undefined}
+        className="focus-ring-soft flex min-h-11 flex-col justify-center text-sm font-semibold text-primary underline underline-offset-4"
+        onClick={dismissLastAddedItem}
+      >
+        В корзине · {cartQuantity} шт.
+      </Link>
+      <Button
+        ref={mobile ? undefined : primaryActionRef}
+        as={Link}
+        to="/checkout"
+        block
+        tabIndex={mobile && !showMobileCartBar ? -1 : undefined}
+        className="!px-2 text-sm"
+        onClick={() => {
+          dismissLastAddedItem?.();
+          trackParams({ checkout_entry: mobile ? 'product_sticky' : 'product_card' });
+        }}
+      >
+        К оформлению
+      </Button>
+    </div>
+  );
 
   const handleAddBundle = async () => {
     if (!product || availableStock <= 0 || isCartActionPending || !hasBundleSelection) return;
@@ -1486,51 +1519,60 @@ function ProductPage() {
               )}
 
               <div className="border-b border-line py-3.5">
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-                  <div className="inline-grid min-h-11 grid-cols-[44px_28px_44px] overflow-hidden rounded-md border border-line bg-white text-sm" role="group" aria-label="Количество">
-                    <button
-                      type="button"
-                      className="focus-ring-soft text-lg text-ink transition hover:bg-secondary disabled:opacity-40"
-                      onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
-                      aria-label="Уменьшить количество"
-                      disabled={isCartActionPending || availableStock <= 0 || quantity <= 1}
-                    >
-                      −
-                    </button>
-                    <span className="flex items-center justify-center font-semibold tabular-nums">{quantity}</span>
-                    <button
-                      type="button"
-                      className="focus-ring-soft text-lg text-ink transition hover:bg-secondary disabled:opacity-40"
-                      onClick={() => setQuantity((prev) => Math.min(Math.max(1, availableStock || 99), 99, prev + 1))}
-                      aria-label="Увеличить количество"
-                      disabled={isCartActionPending || availableStock <= 0 || quantity >= Math.min(availableStock, 99)}
-                    >
-                      +
-                    </button>
-                  </div>
+                {showCheckout && !isCartActionPending ? (
+                  <div className="mb-2">{renderCartContinuation(false)}</div>
+                ) : null}
+                {showCheckout && !remainingStock ? (
+                  <p className="text-sm text-muted">Всё доступное количество уже в корзине.</p>
+                ) : (
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                    <div className="inline-grid min-h-11 grid-cols-[44px_28px_44px] overflow-hidden rounded-md border border-line bg-white text-sm" role="group" aria-label={showCheckout ? 'Добавить ещё, шт.' : 'Количество'}>
+                      <button
+                        type="button"
+                        className="focus-ring-soft text-lg text-ink transition hover:bg-secondary disabled:opacity-40"
+                        onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                        aria-label="Уменьшить количество"
+                        disabled={isCartActionPending || remainingStock <= 0 || quantity <= 1}
+                      >
+                        −
+                      </button>
+                      <span className="flex items-center justify-center font-semibold tabular-nums">{quantity}</span>
+                      <button
+                        type="button"
+                        className="focus-ring-soft text-lg text-ink transition hover:bg-secondary disabled:opacity-40"
+                        onClick={() => setQuantity((prev) => Math.min(Math.max(1, remainingStock || 99), 99, prev + 1))}
+                        aria-label="Увеличить количество"
+                        disabled={isCartActionPending || remainingStock <= 0 || quantity >= Math.min(remainingStock, 99)}
+                      >
+                        +
+                      </button>
+                    </div>
 
+                    <Button
+                      ref={showCheckout ? undefined : primaryActionRef}
+                      variant={showCheckout ? 'secondary' : 'primary'}
+                      block
+                      className="min-w-0 !px-2 text-sm"
+                      onClick={handleAddToCart}
+                      disabled={!canAddQuantity}
+                      aria-describedby="product-delivery-payment-note"
+                    >
+                      {pendingAction === 'add' ? 'Добавляем…' : showCheckout ? 'Добавить ещё' : 'Добавить в корзину'}
+                    </Button>
+                  </div>
+                )}
+                {!showCheckout && (
                   <Button
-                    ref={primaryAddToCartRef}
+                    variant="ghost"
                     block
-                    className="min-w-0 !px-2 text-sm"
-                    onClick={handleAddToCart}
+                    className="mt-0.5 font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary"
+                    onClick={handleBuyNow}
                     disabled={!canPurchaseSelectedVariant}
                     aria-describedby="product-delivery-payment-note"
                   >
-                    {pendingAction === 'add' ? 'Добавляем…' : 'Добавить в корзину'}
+                    {pendingAction === 'buy' ? 'Переходим к оформлению…' : 'Купить сейчас'}
                   </Button>
-                </div>
-
-                <Button
-                  variant="ghost"
-                  block
-                  className="mt-0.5 font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary"
-                  onClick={handleBuyNow}
-                  disabled={!canPurchaseSelectedVariant}
-                  aria-describedby="product-delivery-payment-note"
-                >
-                  {pendingAction === 'buy' ? 'Переходим к оформлению…' : 'Купить сейчас'}
-                </Button>
+                )}
 
                 {cartStatus ? <NotificationBanner notification={cartStatus} className="mt-3" /> : null}
 
@@ -1788,21 +1830,24 @@ function ProductPage() {
       >
         <div className="page-shell py-2.5">
           {cartStatus ? <NotificationBanner notification={cartStatus} compact className="mb-3" /> : null}
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(10rem,1.3fr)] items-center gap-3">
-            <div className="min-w-0">
-              <p className="text-xs text-ink/70">Цена товара</p>
-              <p className="whitespace-nowrap text-lg font-semibold text-ink tabular-nums">{price > 0 ? formatRub(price * quantity) : 'Цена не указана'}</p>
+          {showCheckout && !isCartActionPending ? renderCartContinuation(true) : (
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(10rem,1.3fr)] items-center gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-ink/70">Цена товара</p>
+                <p className="whitespace-nowrap text-lg font-semibold text-ink tabular-nums">{price > 0 ? formatRub(price * quantity) : 'Цена не указана'}</p>
+              </div>
+              <Button
+                block
+                className="text-sm"
+                onClick={handleAddToCart}
+                disabled={!canAddQuantity}
+                tabIndex={showMobileCartBar ? undefined : -1}
+                aria-describedby="product-delivery-payment-note"
+              >
+                {pendingAction === 'add' ? 'Добавляем…' : 'В корзину'}
+              </Button>
             </div>
-            <Button
-              block
-              className="text-sm"
-              onClick={handleAddToCart}
-              disabled={!canPurchaseSelectedVariant}
-              aria-describedby="product-delivery-payment-note"
-            >
-              {pendingAction === 'add' ? 'Добавляем…' : 'В корзину'}
-            </Button>
-          </div>
+          )}
         </div>
       </div>
 
