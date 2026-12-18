@@ -614,6 +614,7 @@ async function mockStorefrontApi(page, overrides = {}) {
             minMinor: priceMinors.length ? Math.min(...priceMinors) : 0,
             maxMinor: priceMinors.length ? Math.max(...priceMinors) : 0,
           },
+          saleCount: cards.filter((card) => card.onSale).length,
           brands: brands.map((entry) => ({ slug: entry.slug, name: entry.name, count: cards.length })),
           childCategories: [],
         },

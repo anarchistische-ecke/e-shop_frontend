@@ -45,23 +45,29 @@ function renderCard(product, { onQuickView, addItem = vi.fn(async () => ({ ok: t
   document.body.appendChild(container);
   const root = createRoot(container);
 
-  act(() => {
-    root.render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <WishlistContext.Provider
-          value={{ isWishlisted: () => false, toggle: vi.fn() }}
-        >
-          <CartContext.Provider value={{ addItem }}>
-            <ProductCard product={product} onQuickView={onQuickView} />
-          </CartContext.Provider>
-        </WishlistContext.Provider>
-      </MemoryRouter>
-    );
-  });
+  const cart = { addItem };
+  const toggle = vi.fn();
 
+  function render(currentProduct, wishlisted = false) {
+    act(() => {
+      root.render(
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <WishlistContext.Provider value={{ isWishlisted: () => wishlisted, toggle }}>
+            <CartContext.Provider value={cart}>
+              <ProductCard product={currentProduct} onQuickView={onQuickView} />
+            </CartContext.Provider>
+          </WishlistContext.Provider>
+        </MemoryRouter>
+      );
+    });
+  }
+
+  render(product);
   return {
     container,
     addItem,
+    toggle,
+    render,
     unmount() {
       act(() => root.unmount());
       container.remove();
@@ -80,6 +86,34 @@ describe('ProductCard', () => {
 
   afterEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = originalActEnvironment;
+  });
+
+  it('updates the heart without rendering the full card until its product changes', () => {
+    const availableSizes = vi.fn(() => ['50 × 70']);
+    const product = {
+      ...baseProduct,
+      get availableSizes() { return availableSizes(); }
+    };
+    const view = renderCard(product);
+    try {
+      expect(availableSizes).toHaveBeenCalled();
+      const heart = view.container.querySelector('button[aria-pressed="false"]');
+      expect(heart).not.toBeNull();
+
+      availableSizes.mockClear();
+      view.render(product, true);
+      expect(availableSizes).not.toHaveBeenCalled();
+      expect(heart.getAttribute('aria-pressed')).toBe('true');
+
+      act(() => heart.click());
+      expect(view.toggle).toHaveBeenCalledTimes(1);
+      expect(view.toggle).toHaveBeenCalledWith(product);
+
+      view.render(compactProduct, true);
+      expect(view.container.textContent).toContain(compactProduct.name);
+    } finally {
+      view.unmount();
+    }
   });
 
   it('shows "Цена не указана" for a card with variants:[], price:null, stock:0', () => {

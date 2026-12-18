@@ -47,10 +47,61 @@ function SearchIcon({ className = 'h-4 w-4' }) {
   );
 }
 
+// Draft edits should only update the form, not the listing or its structured data.
+function CatalogueSearchForm({ query, scope, updateParams }) {
+  const [searchInput, setSearchInput] = useState(query || '');
+
+  useEffect(() => {
+    setSearchInput(query || '');
+  }, [query]);
+
+  const handleSearchSubmit = (event) => {
+    event.preventDefault();
+    trackGoal(METRIKA_GOALS.SEARCH_SUBMIT, {
+      search_query: searchInput.trim(),
+      scope: scope || 'all'
+    });
+    updateParams({
+      query: searchInput.trim(),
+      original: ''
+    });
+  };
+
+  return (
+    <form onSubmit={handleSearchSubmit} className="relative" role="search" aria-label="Поиск по каталогу">
+      <label htmlFor="catalog-search" className="sr-only">Поиск по каталогу</label>
+      <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      <Input
+        id="catalog-search"
+        type="text"
+        value={searchInput}
+        onChange={(event) => setSearchInput(event.target.value)}
+        placeholder="Например, сатин или плед"
+        className="w-full bg-white !pl-9 !pr-[7.25rem]"
+      />
+      {searchInput ? (
+        <button
+          type="button"
+          onClick={() => {
+            setSearchInput('');
+            updateParams({ query: '', original: '' });
+          }}
+          className="focus-ring-soft absolute right-[4.25rem] top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-md text-xl text-muted"
+          aria-label="Очистить поиск"
+        >
+          ×
+        </button>
+      ) : null}
+      <Button type="submit" size="sm" variant="ghost" className="absolute right-0 top-1/2 -translate-y-1/2 !px-3 text-primary">
+        Найти
+      </Button>
+    </form>
+  );
+}
+
 function CataloguePage() {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const closeFilters = useCallback(() => setIsFilterOpen(false), []);
-  const [searchInput, setSearchInput] = useState('');
   const resultsRef = useRef(null);
 
   const { params, updateParams, clearFilters } = useProductListRouteState({
@@ -60,10 +111,6 @@ function CataloguePage() {
     source: 'catalog',
     params
   });
-
-  useEffect(() => {
-    setSearchInput(params.query || '');
-  }, [params.query]);
 
   useEffect(() => {
     if (params.page <= 1 || !resultsRef.current) {
@@ -213,18 +260,6 @@ function CataloguePage() {
     onClearAll: clearFilters
   };
 
-  const handleSearchSubmit = (event) => {
-    event.preventDefault();
-    trackGoal(METRIKA_GOALS.SEARCH_SUBMIT, {
-      search_query: searchInput.trim(),
-      scope: params.scope || 'all'
-    });
-    updateParams({
-      query: searchInput.trim(),
-      original: ''
-    });
-  };
-
   return (
     <div className="catalogue-page relative pb-10 pt-3 md:pt-5">
       <Seo
@@ -250,34 +285,7 @@ function CataloguePage() {
             <h1 className="font-display text-[1.875rem] font-medium leading-tight tracking-tight sm:text-[2.5rem]">
               {hasQuery ? `Поиск: «${params.query}»` : 'Каталог товаров'}
             </h1>
-            <form onSubmit={handleSearchSubmit} className="relative" role="search" aria-label="Поиск по каталогу">
-              <label htmlFor="catalog-search" className="sr-only">Поиск по каталогу</label>
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <Input
-                id="catalog-search"
-                type="text"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Например, сатин или плед"
-                className="w-full bg-white !pl-9 !pr-[7.25rem]"
-              />
-              {searchInput ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchInput('');
-                    updateParams({ query: '', original: '' });
-                  }}
-                  className="focus-ring-soft absolute right-[4.25rem] top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-md text-xl text-muted"
-                  aria-label="Очистить поиск"
-                >
-                  ×
-                </button>
-              ) : null}
-              <Button type="submit" size="sm" variant="ghost" className="absolute right-0 top-1/2 -translate-y-1/2 !px-3 text-primary">
-                Найти
-              </Button>
-            </form>
+            <CatalogueSearchForm query={params.query} scope={params.scope} updateParams={updateParams} />
           </div>
 
           {list.searchCorrectionNote ? <p className="text-sm text-primary">{list.searchCorrectionNote}</p> : null}

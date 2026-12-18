@@ -221,8 +221,9 @@ export function ProductFiltersSheet({
 
   const applyDraft = () => {
     if (onApplyFilters) {
-      onApplyFilters(draftParams);
+      // Close the sheet immediately while React prepares the new listing.
       onCloseFilters();
+      React.startTransition(() => onApplyFilters(draftParams));
       return;
     }
     if (draftParams.brand !== params.brand) onBrandChange(draftParams.brand);
