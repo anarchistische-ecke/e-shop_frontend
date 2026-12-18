@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { getCatalogueListing } from '../../api';
 import { formatProductCount } from '../../utils/product';
 import { normalizeSearchText } from '../../utils/search';
+import { buildListingRequest, numberOrNull } from './url';
 import { PRODUCT_LIST_PAGE_SIZE } from './constants';
 import { useProductDirectoryData } from './data';
 import {
@@ -10,50 +11,6 @@ import {
   resolveCategoryToken,
   sortCategories
 } from './selectors';
-
-function numberOrNull(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function toMinor(value) {
-  const parsed = numberOrNull(value);
-  return parsed === null ? undefined : Math.round(parsed * 100);
-}
-
-function buildListingRequest({ source, categorySlug, params }) {
-  const specialCategory = categorySlug === 'new' || categorySlug === 'popular';
-  return {
-    category: source === 'category' && !specialCategory ? categorySlug : '',
-    scope: source === 'catalog' ? params.scope : '',
-    q: params.query,
-    brand: params.brand,
-    bedSize: params.bedSize,
-    fabric: params.fabric,
-    minPriceMinor: toMinor(params.minPrice),
-    maxPriceMinor: toMinor(params.maxPrice),
-    inStock: params.inStock,
-    sale: params.sale,
-    sort: categorySlug === 'new' ? 'newest' : params.sort,
-    page: Math.max(0, (params.page || 1) - 1),
-    size: PRODUCT_LIST_PAGE_SIZE
-  };
-}
-
-function visiblePagesFor(totalPages, safePage) {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-  const pages = [1];
-  const start = Math.max(2, safePage - 1);
-  const end = Math.min(totalPages - 1, safePage + 1);
-  if (start > 2) pages.push('...');
-  for (let page = start; page <= end; page += 1) pages.push(page);
-  if (end < totalPages - 1) pages.push('...');
-  pages.push(totalPages);
-  return pages;
-}
 
 export function useProductList({ source = 'catalog', categorySlug = '', params = {} } = {}) {
   const directory = useProductDirectoryData();
@@ -157,11 +114,6 @@ export function useProductList({ source = 'catalog', categorySlug = '', params =
   const totalItems = Number(listing?.totalItems || 0);
   const totalPages = Math.max(1, Number(listing?.totalPages || 0));
   const safePage = Math.min(Math.max(1, Number(listing?.page || 0) + 1), totalPages);
-  const visiblePages = useMemo(
-    () => visiblePagesFor(totalPages, safePage),
-    [safePage, totalPages]
-  );
-
   const scopeCategoryLabel = normalizedScope
     ? categoryByNormalizedToken[normalizedScope]?.name || normalizedScope
     : '';
@@ -238,7 +190,6 @@ export function useProductList({ source = 'catalog', categorySlug = '', params =
     totalItems,
     totalPages,
     safePage,
-    visiblePages,
     priceBounds,
     activeFilters,
     heading,

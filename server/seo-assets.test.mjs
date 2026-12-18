@@ -39,7 +39,7 @@ describe('seo assets', () => {
 
     expect(urls).toContain('https://yug-postel.ru/');
     expect(urls).toContain('https://yug-postel.ru/catalog');
-    expect(urls).toContain('https://yug-postel.ru/category/popular');
+    expect(urls).not.toContain('https://yug-postel.ru/category/popular');
     expect(urls).toContain('https://yug-postel.ru/product/prod-1/linen-soft');
     expect(urls.some((url) => url.includes('/search'))).toBe(false);
     expect(urls.some((url) => url.includes('/checkout'))).toBe(false);
@@ -118,6 +118,40 @@ describe('seo assets', () => {
     const noindex = await getSitemapXml();
     expect(noindex).not.toContain('/about');
     expect(getCmsPage).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['products', 'categories'])('keeps a complete snapshot during a %s outage and recovers', async (failed) => {
+    vi.stubEnv('SEO_ASSET_CACHE_TTL_MS', '0');
+    getCmsEditorialIndexPaths.mockResolvedValue([]);
+    getProducts.mockResolvedValue([{ id: 'item-1', slug: 'linen' }]);
+    getCategories.mockResolvedValue([{ slug: 'linen' }]);
+    const { getSitemapXml } = createSeoAssetsHandlers({ origin: 'https://example.test' });
+    const first = await getSitemapXml();
+    expect(first).toContain('/product/item-1/linen');
+    expect(first).toContain('/category/linen');
+
+    getProducts.mockResolvedValue([{ id: 'item-2', slug: 'wool' }]);
+    getCategories.mockResolvedValue([{ slug: 'wool' }]);
+    const failingRequest = failed === 'products' ? getProducts : getCategories;
+    failingRequest.mockRejectedValueOnce(new Error('Unavailable'));
+    expect(await getSitemapXml()).toBe(first);
+
+    const recovered = await getSitemapXml();
+    expect(recovered).toContain('/product/item-2/wool');
+    expect(recovered).toContain('/category/wool');
+    expect(recovered).not.toContain('linen');
+  });
+
+  it('returns a retryable error before any complete snapshot', async () => {
+    getCmsEditorialIndexPaths.mockResolvedValue([]);
+    getProducts.mockRejectedValue(new Error('Unavailable'));
+    getCategories.mockResolvedValue([]);
+    const res = { status: vi.fn().mockReturnThis(), setHeader: vi.fn().mockReturnThis(), end: vi.fn() };
+    await createSeoAssetsHandlers().sitemapHandler({}, res);
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '60');
+    expect(res.end).toHaveBeenCalledWith();
   });
 
   it('builds robots.txt with Yandex Clean-param and sitemap rules', () => {

@@ -43,9 +43,9 @@ const richTextBlock = () => ({
   body: '<p>Block copy</p>'
 });
 
-const renderPage = (presentation, { search = '', extraVariants = [] } = {}) => {
+const renderPage = (presentation, { search = '', extraVariants = [], variants } = {}) => {
   const product = productFixture(presentation);
-  product.variants.push(...extraVariants);
+  product.variants = variants ?? [...product.variants, ...extraVariants];
   return renderToStaticMarkup(
     <HelmetProvider>
       <StaticRouter location={`/product/${PRODUCT_ID}/${PRODUCT_ID}${search}`}>
@@ -69,6 +69,13 @@ const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
 const gallerySelector = `[data-testid="product-gallery-card"] img[src="${GALLERY_URL}"]`;
 
 describe('ProductPage SSR', () => {
+  it('does not present an unpriced product as free or emit a synthetic offer', () => {
+    const doc = parse(renderPage({}, { variants: [] }));
+    expect(doc.body.textContent).toContain('Цена не указана');
+    expect(doc.body.textContent).not.toContain('0 ₽');
+    expect(doc.querySelector('[itemtype*="Offer"], [itemprop="price"]')).toBeNull();
+  });
+
   it('renders authored hero, gallery and blocks in order with one H1', () => {
     const html = renderPage({
       source: { overlayApplied: true, overlayKey: PRODUCT_ID },

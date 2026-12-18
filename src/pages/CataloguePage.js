@@ -78,15 +78,19 @@ function CataloguePage() {
     [params]
   );
   const canonicalPath = useMemo(
-    () => getListingCanonicalPath({ source: 'catalog' }),
-    []
+    () => getListingCanonicalPath({ source: 'catalog', params }),
+    [params]
   );
-  const seoTitle = hasQuery
+  const baseTitle = hasQuery
     ? `Поиск по каталогу: ${params.query || 'результаты'}`
     : 'Каталог домашнего текстиля';
-  const seoDescription = hasQuery
+  const seoTitle = params.page > 1 ? `${baseTitle} — страница ${params.page}` : baseTitle;
+  const baseDescription = hasQuery
     ? `Результаты поиска по запросу «${params.query}». ${list.headingNote}`
     : `${list.headingNote} Постельное белье, пледы, полотенца и другой текстиль с доставкой по России.`;
+  const seoDescription = params.page > 1
+    ? `Каталог, страница ${params.page}. ${baseDescription}`
+    : baseDescription;
   const catalogBreadcrumbs = useMemo(
     () =>
       buildBreadcrumbJsonLd([
@@ -226,6 +230,7 @@ function CataloguePage() {
       <Seo
         title={seoTitle}
         description={seoDescription}
+        image={catalogMicrodataImage}
         canonicalPath={canonicalPath}
         robots={getListingRobots(params, { source: 'catalog' })}
         jsonLd={catalogJsonLd}
@@ -439,6 +444,7 @@ function CataloguePage() {
                     product={product}
                     listName={hasQuery ? 'catalog_search_results' : 'catalog_results'}
                     position={index + 1}
+                    priority={index < 2}
                     withOfferCatalogMicrodata={!isListingVariant}
                   />
                 ))}
@@ -447,8 +453,6 @@ function CataloguePage() {
               <ProductPagination
                 safePage={list.safePage}
                 totalPages={list.totalPages}
-                visiblePages={list.visiblePages}
-                onPageChange={(page) => updateParams({ page }, { resetPage: false })}
               />
             </>
           ) : (

@@ -1,4 +1,4 @@
-import { getDefaultProductListSort } from '../features/product-list/url';
+import { getDefaultProductListSort } from '../features/product-list/url.js';
 
 function normalizeText(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -22,16 +22,19 @@ export function hasListingSeoVariant(params = {}, { source = 'catalog', category
       normalizeText(params.original) ||
       params.inStock ||
       params.sale ||
-      normalizePositiveInteger(params.page, 1) > 1 ||
       (normalizeText(params.sort) && normalizeText(params.sort) !== defaultSort)
   );
 }
 
-export function getListingCanonicalPath({ source = 'catalog', categorySlug = '' } = {}) {
-  if (source === 'category' && normalizeText(categorySlug)) {
-    return `/category/${normalizeText(categorySlug)}`;
-  }
-  return '/catalog';
+export function getListingCanonicalPath({ source = 'catalog', categorySlug = '', params = {} } = {}) {
+  const slug = normalizeText(categorySlug);
+  const path = source === 'category' && slug && slug !== 'popular'
+    ? `/category/${encodeURIComponent(slug)}`
+    : '/catalog';
+  const page = normalizePositiveInteger(params.page, 1);
+  return page > 1 && !hasListingSeoVariant(params, { source, categorySlug })
+    ? `${path}?page=${page}`
+    : path;
 }
 
 export function getListingRobots(params = {}, options = {}) {

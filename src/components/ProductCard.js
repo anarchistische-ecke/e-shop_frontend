@@ -53,7 +53,7 @@ function ProductCard({
     : product.oldPrice
     ? moneyToNumber(product.oldPrice)
     : null;
-  const hasDiscount = Boolean(oldPrice && oldPrice > currentPrice);
+  const hasDiscount = Boolean(currentPrice > 0 && oldPrice && oldPrice > currentPrice);
   const discount = hasDiscount
     ? primaryVariant?.discountPercent || product.discountPercent || Math.round(((oldPrice - currentPrice) / oldPrice) * 100)
     : null;
@@ -232,7 +232,9 @@ function ProductCard({
 
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className={`text-base font-bold tabular-nums ${hasDiscount ? 'text-sale' : 'text-ink'}`}>
-            {maxPrice > currentPrice ? 'от ' : ''}{currentPrice.toLocaleString('ru-RU')} ₽
+            {currentPrice > 0
+              ? `${maxPrice > currentPrice ? 'от ' : ''}${currentPrice.toLocaleString('ru-RU')} ₽`
+              : 'Цена не указана'}
           </span>
           {hasDiscount ? (
             <span className="text-xs tabular-nums text-muted line-through">{oldPrice.toLocaleString('ru-RU')} ₽</span>

@@ -4,6 +4,7 @@ import { CartContext } from '../contexts/CartContext';
 import { WishlistContext } from '../contexts/WishlistContext';
 import { getCatalogueListing, getProduct } from '../api';
 import NotificationBanner from '../components/NotificationBanner';
+import { buildProductSeo } from '../seo/product';
 import Seo from '../components/Seo';
 import { CataloguePresentationBlocks, CataloguePresentationHero } from '../components/cms/CataloguePresentationSections';
 import CmsStorefrontCollectionRail from '../components/cms/CmsStorefrontCollectionRail';
@@ -588,7 +589,7 @@ function ProductPage() {
       : product?.oldPrice
       ? moneyToNumber(product.oldPrice)
       : 0;
-  const hasDiscount = oldPrice > price;
+  const hasDiscount = price > 0 && oldPrice > price;
   const discountPercent = hasDiscount
     ? selectedVariant?.discountPercent || product?.discountPercent || Math.round(((oldPrice - price) / oldPrice) * 100)
     : 0;
@@ -676,32 +677,10 @@ function ProductPage() {
     }),
     [activeCategory?.name, canonicalProductPath, marketingTitle, product?.name]
   );
-  const seoTitle = useMemo(() => {
-    if (productPresentation?.seoTitle) {
-      return productPresentation.seoTitle;
-    }
-    if (!product?.name) {
-      return 'Карточка товара';
-    }
-
-    return activeCategory?.name
-      ? `Купить ${product.name} — ${activeCategory.name}`
-      : `Купить ${product.name}`;
-  }, [activeCategory?.name, product?.name, productPresentation?.seoTitle]);
-  const seoDescription = useMemo(() => {
-    if (productPresentation?.seoDescription) {
-      return productPresentation.seoDescription;
-    }
-    if (!product) {
-      return 'Карточка товара интернет-магазина домашнего текстиля.';
-    }
-    const summary = product.description || [
-      product.material ? `Материал: ${product.material}` : 'Натуральные ткани',
-      product.threadCount ? `Плотность: ${product.threadCount}` : 'Мягкая воздухопроницаемая структура',
-      'Подходит для ежедневного использования и частых стирок',
-    ].join('. ');
-    return `${summary} ${availabilityMeta.label}.`;
-  }, [availabilityMeta.label, product, productPresentation?.seoDescription]);
+  const { title: seoTitle, description: seoDescription } = useMemo(
+    () => buildProductSeo({ product, categoryName: activeCategory?.name }),
+    [product, activeCategory?.name]
+  );
   const seoImage = productPresentation?.seoImage?.url || activeImage?.url || orderedImages[0]?.url || '';
   const productBreadcrumbs = useMemo(
     () =>
@@ -709,7 +688,7 @@ function ProductPage() {
         { name: 'Главная', path: '/' },
         { name: 'Каталог', path: '/catalog' },
         activeCategory
-          ? { name: activeCategory.name, path: `/category/${resolveCategoryToken(activeCategory)}` }
+          ? { name: activeCategory.name, path: `/category/${encodeURIComponent(resolveCategoryToken(activeCategory))}` }
           : null,
         { name: marketingTitle || product?.name || 'Товар', path: canonicalProductPath }
       ].filter(Boolean)),
@@ -1168,7 +1147,7 @@ function ProductPage() {
           {activeCategory && (
             <>
               <span>›</span>
-              <Link to={`/category/${resolveCategoryToken(activeCategory)}`} className="hover:text-ink">
+              <Link to={`/category/${encodeURIComponent(resolveCategoryToken(activeCategory))}`} className="hover:text-ink">
                 {activeCategory.name}
               </Link>
             </>
@@ -1201,7 +1180,8 @@ function ProductPage() {
                       src={mainImage}
                       alt={activeImage?.alt || product.name}
                       className="absolute inset-0 h-full w-full object-cover"
-                      loading="eager"
+                      priority
+                      sizes="(min-width: 1280px) 720px, (min-width: 1024px) 55vw, 100vw"
                       decoding="async"
                       draggable={false}
                     />
@@ -1257,7 +1237,8 @@ function ProductPage() {
                       src={galleryItems[0].url}
                       alt={galleryItems[0].alt || product.name}
                       className="absolute inset-0 h-full w-full object-cover"
-                      loading="eager"
+                      priority
+                      sizes="(min-width: 1280px) 720px, (min-width: 1024px) 55vw, 100vw"
                       decoding="async"
                       draggable={false}
                     />
@@ -1344,7 +1325,7 @@ function ProductPage() {
                 ) : null}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   {activeCategory ? (
-                    <Link to={`/category/${resolveCategoryToken(activeCategory)}`} className="hover:text-ink">
+                    <Link to={`/category/${encodeURIComponent(resolveCategoryToken(activeCategory))}`} className="hover:text-ink">
                       {activeCategory.name}
                     </Link>
                   ) : null}
@@ -1356,7 +1337,7 @@ function ProductPage() {
 
               <div className="border-b border-line pb-3">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p className="whitespace-nowrap text-[1.75rem] font-semibold leading-tight tracking-tight text-ink tabular-nums">{formatRub(price)}</p>
+                  <p className="whitespace-nowrap text-[1.75rem] font-semibold leading-tight tracking-tight text-ink tabular-nums">{price > 0 ? formatRub(price) : 'Цена не указана'}</p>
                   {hasDiscount && (
                     <>
                       <del className="whitespace-nowrap text-sm text-muted tabular-nums">{formatRub(oldPrice)}</del>
@@ -1593,7 +1574,7 @@ function ProductPage() {
                     </div>
                     <Button
                       as={Link}
-                      to={`/category/${resolveCategoryToken(activeCategory) || 'popular'}`}
+                      to={`/category/${encodeURIComponent(resolveCategoryToken(activeCategory) || 'popular')}`}
                       variant="ghost"
                       size="sm"
                       className="mt-2 inline-flex !min-h-0 !rounded-none !px-0 !py-0 text-xs text-primary"
@@ -1748,7 +1729,7 @@ function ProductPage() {
               </Button>
               <Button
                 as={Link}
-                to={`/category/${resolveCategoryToken(activeCategory) || 'popular'}`}
+                to={`/category/${encodeURIComponent(resolveCategoryToken(activeCategory) || 'popular')}`}
                 variant="ghost"
                 size="sm"
                 className="mt-2 !min-h-0 !rounded-none !px-0 !py-0 text-xs text-primary underline underline-offset-4"
@@ -1810,7 +1791,7 @@ function ProductPage() {
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(10rem,1.3fr)] items-center gap-3">
             <div className="min-w-0">
               <p className="text-xs text-ink/70">Цена товара</p>
-              <p className="whitespace-nowrap text-lg font-semibold text-ink tabular-nums">{formatRub(price * quantity)}</p>
+              <p className="whitespace-nowrap text-lg font-semibold text-ink tabular-nums">{price > 0 ? formatRub(price * quantity) : 'Цена не указана'}</p>
             </div>
             <Button
               block

@@ -111,8 +111,8 @@ async function request(url, options = {}) {
 }
 
 // Catalog (products, categories, brands)
-export async function getCategories() {
-  return request('/categories');
+export async function getCategories({ signal } = {}) {
+  return request('/categories', { signal });
 }
 
 export async function requestMagicLink({ email, redirectUri }) {
@@ -146,8 +146,8 @@ export async function uploadCategoryImage(categoryId, file) {
   });
 }
 
-export async function getBrands() {
-  return request('/brands');
+export async function getBrands({ signal } = {}) {
+  return request('/brands', { signal });
 }
 export async function createBrand(brand) {
   return request('/brands', {
@@ -180,9 +180,11 @@ export async function getProducts(params = {}) {
 
     const response = await request(`/products?${query.toString()}`, {
       cache: 'no-store',
+      signal: params.signal,
       includeResponseMetadata: true
     });
-    const pageProducts = Array.isArray(response?.data) ? response.data : [];
+    if (!Array.isArray(response?.data)) throw new Error('Invalid product page');
+    const pageProducts = response.data;
     const declaredPageHeader = response?.headers?.get?.('x-page');
     const declaredTotalPagesHeader = response?.headers?.get?.('x-total-pages');
     const declaredPage = declaredPageHeader === null || declaredPageHeader === undefined || declaredPageHeader === ''
@@ -205,9 +207,8 @@ export async function getProducts(params = {}) {
       }
     });
 
-    const reachedDeclaredEnd =
-      Number.isFinite(declaredTotalPages) && declaredTotalPages >= 0 && page + 1 >= declaredTotalPages;
-    if (reachedDeclaredEnd || pageProducts.length < pageSize) {
+    const hasPageCount = Number.isInteger(declaredTotalPages) && declaredTotalPages >= 0;
+    if (hasPageCount ? page + 1 >= declaredTotalPages : pageProducts.length < pageSize) {
       return Array.from(productsById.values());
     }
     if (productsById.size === sizeBeforePage) {
@@ -219,7 +220,7 @@ export async function getProducts(params = {}) {
 }
 export async function getProduct(id, params = {}) {
   const qs = params.includeInactive ? '?includeInactive=true' : '';
-  return request(`/products/${id}${qs}`);
+  return request(`/products/${encodeURIComponent(id)}${qs}`, { signal: params.signal });
 }
 export async function getCatalogueCards(params = {}) {
   const query = new URLSearchParams();
@@ -265,7 +266,7 @@ export async function getCatalogueListing(params = {}) {
   appendText('sort', params.sort);
   query.append('page', String(Math.max(0, Number(params.page) || 0)));
   query.append('size', String(Math.min(24, Math.max(1, Number(params.size) || 12))));
-  return request(`/catalogue/listing?${query.toString()}`);
+  return request(`/catalogue/listing?${query.toString()}`, { signal: params.signal });
 }
 export async function createProduct(product) {
   return request('/products', {

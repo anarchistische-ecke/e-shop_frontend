@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
+import NotFound from './NotFound';
+import { useSsrData } from '../ssr/SsrDataContext';
 import Seo from '../components/Seo';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
@@ -57,6 +59,11 @@ function App({ routes = [] }) {
     !isCheckoutRoute;
   const mainRef = useRef(null);
   const resolvedRoutes = useMemo(() => routes, [routes]);
+  const { routeData } = useSsrData();
+  const initialLocation = useRef(location);
+  const errorStatus = routeData?.kind === 'catalogue-error' && location === initialLocation.current
+    ? routeData.statusCode
+    : null;
 
   useEffect(() => {
     if (isChromeHiddenRoute) {
@@ -108,15 +115,24 @@ function App({ routes = [] }) {
               : 'site-main-with-chrome min-h-[80vh]'
           }
         >
-          <Routes>
-            {resolvedRoutes.map((route) => (
-              <Route
-                key={`${route.id}:${route.path}`}
-                path={route.path}
-                element={<RouteEntryRenderer route={route} />}
-              />
-            ))}
-          </Routes>
+          {errorStatus === 404 ? <NotFound /> : errorStatus === 503 ? (
+            <div className="page-shell page-section">
+              <Seo title="Каталог временно недоступен" canonicalPath={location.pathname} robots="noindex,follow" />
+              <h1 className="text-2xl font-semibold">Каталог временно недоступен</h1>
+              <p>Повторите попытку через минуту.</p>
+              <a href={location.pathname + location.search} className="underline">Обновить страницу</a>
+            </div>
+          ) : (
+            <Routes>
+              {resolvedRoutes.map((route) => (
+                <Route
+                  key={`${route.id}:${route.path}`}
+                  path={route.path}
+                  element={<RouteEntryRenderer route={route} />}
+                />
+              ))}
+            </Routes>
+          )}
         </main>
         {!isChromeHiddenRoute && !isCheckoutRoute ? (
           <CustomerChatWidget

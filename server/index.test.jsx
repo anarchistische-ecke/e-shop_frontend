@@ -15,17 +15,19 @@ const template = await fs.readFile(
 
 const categories = [
   {
+    media: { url: 'https://img.example.com/media/categories/cover.webp' },
     id: 'popular',
     slug: 'popular',
     name: 'Популярное',
     description: 'Бестселлеры для спальни и дома.'
   },
+  { id: 'linen', slug: 'Лён дома', name: 'Лён дома' },
   { id: 'towels', slug: 'towels', name: 'Полотенца' }
 ];
 const brands = [{ id: 'brand-cozy', slug: 'cozy-home', name: 'Cozy Home' }];
 const products = [
   {
-    id: 'prod-satin-sand',
+    id: 'bbbbbbbb-2222-4222-8222-222222222222',
     slug: 'satin-sand',
     name: 'Сатиновый комплект Sand',
     price: 4200,
@@ -224,8 +226,8 @@ const homeBestsellersCollection = {
   items: [
     {
       entityKind: 'product',
-      entityKey: 'prod-satin-sand',
-      href: '/product/prod-satin-sand/satin-sand',
+      entityKey: 'bbbbbbbb-2222-4222-8222-222222222222',
+      href: '/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand',
       title: 'Сатиновый комплект Sand',
       summary: 'Комплект из мягкого сатина.',
       price: 4200,
@@ -396,15 +398,15 @@ function createFetchMock() {
           stock: product.variants[0].stock,
           images: product.images,
           primaryMedia: {
-            url: 'https://img.example.com/media/products/prod-satin-sand/w640.webp',
+            url: 'https://img.example.com/media/products/bbbbbbbb-2222-4222-8222-222222222222/w640.webp',
             originalUrl: product.images[0].url,
             sources: {
               webp: [
-                { url: 'https://img.example.com/media/products/prod-satin-sand/w320.webp', width: 320, format: 'webp' },
-                { url: 'https://img.example.com/media/products/prod-satin-sand/w640.webp', width: 640, format: 'webp' }
+                { url: 'https://img.example.com/media/products/bbbbbbbb-2222-4222-8222-222222222222/w320.webp', width: 320, format: 'webp' },
+                { url: 'https://img.example.com/media/products/bbbbbbbb-2222-4222-8222-222222222222/w640.webp', width: 640, format: 'webp' }
               ],
               jpeg: [
-                { url: 'https://img.example.com/media/products/prod-satin-sand/w640.jpeg', width: 640, format: 'jpeg' }
+                { url: 'https://img.example.com/media/products/bbbbbbbb-2222-4222-8222-222222222222/w640.jpeg', width: 640, format: 'jpeg' }
               ]
             }
           }
@@ -412,7 +414,12 @@ function createFetchMock() {
       });
     }
 
+    if (pathname === '/content/editorial-index-paths') return jsonResponse(['/info/faq']);
+    if (pathname === '/products/11111111-1111-4111-8111-111111111111') {
+      return jsonResponse({ message: 'Unavailable' }, 500);
+    }
     if (pathname === '/catalogue/listing') {
+      if (searchParams.get('q') === 'listing-outage') return jsonResponse({}, 500);
       const items = products.map((product) => ({
         id: product.id,
         slug: product.slug,
@@ -432,7 +439,7 @@ function createFetchMock() {
         attributes: [`Материал: ${product.material}`],
         badges: ['in_stock'],
         primaryMedia: {
-          url: 'https://img.example.com/media/products/prod-satin-sand/w640.webp'
+          url: 'https://img.example.com/media/products/bbbbbbbb-2222-4222-8222-222222222222/w640.webp'
         }
       }));
       return jsonResponse({
@@ -440,7 +447,7 @@ function createFetchMock() {
         page: Number(searchParams.get('page') || 0),
         size: Number(searchParams.get('size') || 12),
         totalItems: items.length,
-        totalPages: 1,
+        totalPages: 3,
         appliedQuery: searchParams.get('q') || '',
         correction: null,
         facets: {
@@ -451,7 +458,7 @@ function createFetchMock() {
       });
     }
 
-    if (pathname === '/products/prod-satin-sand') {
+    if (pathname === '/products/bbbbbbbb-2222-4222-8222-222222222222') {
       return jsonResponse(products[0]);
     }
 
@@ -514,7 +521,7 @@ describe('storefront SSR server', () => {
     const response = await request(app).get('/info/payment');
 
     expect(response.status).toBe(200);
-    const productLink = 'href="/product/prod-satin-sand/satin-sand"';
+    const productLink = 'href="/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand"';
     for (const anchor of ['payment-products', 'payment-more-products', 'payment-teaser', 'payment-rail']) {
       const section = response.text.split(`id="${anchor}"`)[1]?.split('</section>', 1)[0];
       expect(section, anchor).toContain(productLink);
@@ -562,7 +569,7 @@ describe('storefront SSR server', () => {
 
     expect(response.status).toBe(200);
     const rail = response.text.split('id="production-rail"')[1]?.split('</section>', 1)[0];
-    expect(rail).toContain('href="/product/prod-satin-sand/satin-sand"');
+    expect(rail).toContain('href="/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand"');
     expect(fetch.mock.calls.filter(([url]) =>
       new URL(url).pathname === '/content/collections/production-rail'
     )).toHaveLength(1);
@@ -759,15 +766,17 @@ describe('storefront SSR server', () => {
     const categoryResponse = await request(app).get('/category/popular');
     expect(categoryResponse.status).toBe(200);
     expect(categoryResponse.text).toContain('Популярное');
-    expect(categoryResponse.text).toContain('href="https://yug-postel.ru/category/popular"');
+    expect(categoryResponse.text).toContain('rel="canonical" href="https://yug-postel.ru/catalog"');
 
-    const productResponse = await request(app).get('/product/prod-satin-sand/satin-sand');
+    const productResponse = await request(app).get('/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand');
     expect(productResponse.status).toBe(200);
     expect(productResponse.text).toContain('Сатиновый комплект Sand');
     expect(productResponse.text).toContain(
-      'href="https://yug-postel.ru/product/prod-satin-sand/satin-sand"'
+      'href="https://yug-postel.ru/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand"'
     );
     expect(productResponse.text).toContain('application/ld+json');
+    expect(productResponse.text).not.toMatch(/<link[^>]+as="image"[^>]+categories/);
+    expect(productResponse.text).toContain('fetchpriority="high"');
     expect(productResponse.text).toContain('BreadcrumbList');
     expect(productResponse.text).toContain('itemType="https://schema.org/Product"');
     expect(productResponse.text).toContain('itemType="https://schema.org/Offer"');
@@ -785,6 +794,7 @@ describe('storefront SSR server', () => {
     expect(privacyResponse.text).toContain('Политика обработки персональных данных');
     expect(privacyResponse.text).toContain('ИП Касьянова И.Л.');
     expect(privacyResponse.text).toContain('/legal-assets/list.png');
+    expect(privacyResponse.text.match(/<h1\b[^>]*>/g)).toHaveLength(1);
   });
 
   it('keeps listing SSR responses inside the raw and compressed budgets', async () => {
@@ -845,16 +855,16 @@ describe('storefront SSR server', () => {
 
   it('redirects non-canonical product URLs to the canonical product slug', async () => {
     const shortProductRedirect = await request(app)
-      .get('/product/prod-satin-sand')
+      .get('/product/bbbbbbbb-2222-4222-8222-222222222222')
       .redirects(0);
     expect(shortProductRedirect.status).toBe(301);
-    expect(shortProductRedirect.headers.location).toBe('/product/prod-satin-sand/satin-sand');
+    expect(shortProductRedirect.headers.location).toBe('/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand');
 
     const staleProductRedirect = await request(app)
-      .get('/product/prod-satin-sand/wrong-slug')
+      .get('/product/bbbbbbbb-2222-4222-8222-222222222222/wrong-slug')
       .redirects(0);
     expect(staleProductRedirect.status).toBe(301);
-    expect(staleProductRedirect.headers.location).toBe('/product/prod-satin-sand/satin-sand');
+    expect(staleProductRedirect.headers.location).toBe('/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand');
   });
 
   it('returns CSR shells without embedded route data for private or transactional routes', async () => {
@@ -885,10 +895,55 @@ describe('storefront SSR server', () => {
     expect(sitemapResponse.headers['cache-control']).toBe('no-store');
     expect(sitemapResponse.text).toContain('<loc>https://yug-postel.ru/</loc>');
     expect(sitemapResponse.text).toContain('<loc>https://yug-postel.ru/catalog</loc>');
-    expect(sitemapResponse.text).toContain('<loc>https://yug-postel.ru/category/popular</loc>');
-    expect(sitemapResponse.text).toContain('<loc>https://yug-postel.ru/product/prod-satin-sand/satin-sand</loc>');
+    expect(sitemapResponse.text).not.toContain('<loc>https://yug-postel.ru/category/popular</loc>');
+    expect(sitemapResponse.text).toContain('<loc>https://yug-postel.ru/product/bbbbbbbb-2222-4222-8222-222222222222/satin-sand</loc>');
     expect(sitemapResponse.text).not.toContain('/search');
     expect(sitemapResponse.text).not.toContain('/checkout');
+  });
+
+  it('links clean listing pages with indexable self canonicals', async () => {
+    const first = await request(app).get('/catalog');
+    expect(first.text).toMatch(/<a[^>]+href="\/catalog\?page=2"/);
+    const second = await request(app).get('/catalog?page=2');
+    expect(second.status).toBe(200);
+    expect(second.text).toContain('rel="canonical" href="https://yug-postel.ru/catalog?page=2"');
+    expect(second.text).toContain('content="index,follow"');
+    expect(second.text).toMatch(/<a[^>]+rel="prev"[^>]+href="\/catalog"/);
+    expect(second.text).toMatch(/<a[^>]+rel="next"[^>]+href="\/catalog\?page=3"/);
+  });
+
+  it('uses the decoded category in the API and encodes the canonical once', async () => {
+    const path = `/category/${encodeURIComponent('Лён дома')}?page=2`;
+    const response = await request(app).get(path);
+    expect(response.status).toBe(200);
+    const listing = fetch.mock.calls.map(([url]) => new URL(url))
+      .find(({ pathname }) => pathname === '/catalogue/listing');
+    expect(listing.searchParams.get('category')).toBe('Лён дома');
+    expect(response.text).toContain(`rel="canonical" href="https://yug-postel.ru${path}"`);
+    expect(response.text).toContain('Сатиновый комплект Sand');
+    expect((await request(app).get('/category/new')).status).toBe(200);
+  });
+
+  it.each(['/catalog?page=999', '/category/missing', '/product/malformed',
+    '/product/00000000-0000-0000-0000-000000000000'])('returns 404 for %s', async (url) => {
+    const response = await request(app).get(url);
+    expect(response.status).toBe(404);
+    expect(response.text).toContain('noindex,nofollow');
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it.each(['/catalog?query=listing-outage', '/product/11111111-1111-4111-8111-111111111111'])(
+    'returns retryable 503 for %s when the upstream fails', async (url) => {
+      const response = await request(app).get(url);
+      expect(response.status).toBe(503);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['retry-after']).toBe('60');
+    }
+  );
+
+  it('links the delivery page to the published FAQ', async () => {
+    const response = await request(app).get('/info/delivery');
+    expect(response.text).toContain('href="/info/faq"');
   });
 
   it('renders the not-found route as a 404 response', async () => {

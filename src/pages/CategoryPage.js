@@ -105,10 +105,10 @@ function CategoryPage() {
     [params, slug]
   );
   const canonicalPath = useMemo(
-    () => getListingCanonicalPath({ source: 'category', categorySlug: slug }),
-    [slug]
+    () => getListingCanonicalPath({ source: 'category', categorySlug: list.activeCategory?.slug || slug, params }),
+    [list.activeCategory?.slug, params, slug]
   );
-  const seoTitle = useMemo(() => {
+  const baseTitle = useMemo(() => {
     if (list.activeCategory?.presentation?.seoTitle) {
       return list.activeCategory.presentation.seoTitle;
     }
@@ -123,11 +123,15 @@ function CategoryPage() {
     }
     return `${heading} — каталог домашнего текстиля`;
   }, [heading, list.activeCategory?.name, list.activeCategory?.presentation?.seoTitle, slug]);
-  const seoDescription =
+  const seoTitle = params.page > 1 ? `${baseTitle} — страница ${params.page}` : baseTitle;
+  const baseDescription =
     list.activeCategory?.presentation?.seoDescription ||
     list.activeCategory?.description ||
     headingNote ||
     `${heading}. Подборка товаров для дома с удобной доставкой по России.`;
+  const seoDescription = params.page > 1
+    ? `${heading}, страница ${params.page}. ${baseDescription}`
+    : baseDescription;
   const categoryPresentation = list.activeCategory?.presentation || null;
   const categoryCatalogImage =
     categoryPresentation?.seoImage?.url ||
@@ -274,7 +278,7 @@ function CategoryPage() {
         title={seoTitle}
         description={seoDescription}
         canonicalPath={canonicalPath}
-        image={categoryPresentation?.seoImage?.url || list.activeCategory?.imageUrl || ''}
+        image={categoryCatalogImage}
         imageAlt={heading}
         robots={getListingRobots(params, { source: 'category', categorySlug: slug })}
         jsonLd={categoryJsonLd}
@@ -456,6 +460,7 @@ function CategoryPage() {
                     fromLabel={heading}
                     listName={`category_${slug || 'unknown'}`}
                     position={index + 1}
+                    priority={index < 2}
                     withOfferCatalogMicrodata={!isListingVariant}
                     onQuickView={setQuickViewProduct}
                   />
@@ -465,8 +470,6 @@ function CategoryPage() {
               <ProductPagination
                 safePage={list.safePage}
                 totalPages={list.totalPages}
-                visiblePages={list.visiblePages}
-                onPageChange={(page) => updateParams({ page }, { resetPage: false })}
               />
             </>
           ) : (
