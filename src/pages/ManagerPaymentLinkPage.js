@@ -1,3 +1,4 @@
+import CartPhoto from '../components/media/CartPhoto';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { createManagerOrderLink, isApiRequestError } from '../api';
@@ -363,17 +364,16 @@ function ManagerPaymentLinkPage() {
                   className="grid grid-cols-[6rem_minmax(0,1fr)] gap-4 sm:flex sm:flex-row sm:items-center"
                 >
                   <div className="h-24 w-24 rounded-2xl overflow-hidden bg-sand/60 border border-white/70 flex-shrink-0">
-                    {item.productInfo?.imageUrl ? (
-                      <img
-                        src={item.productInfo.imageUrl}
-                        alt={item.productInfo?.name || 'Товар'}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
+                    <CartPhoto
+                      item={item.productInfo}
+                      sizes="96px"
+                      alt={item.productInfo?.name || 'Товар'}
+                      className="w-full h-full object-cover"
+                    >
                       <div className="w-full h-full flex items-center justify-center text-xs text-muted px-2 text-center">
                         Нет фото
                       </div>
-                    )}
+                    </CartPhoto>
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="text-base font-semibold m-0">{item.productInfo?.name || 'Товар'}</h4>

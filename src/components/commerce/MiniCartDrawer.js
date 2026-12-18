@@ -1,3 +1,4 @@
+import CartPhoto from '../media/CartPhoto';
 import React, { useContext, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Modal } from '../ui';
@@ -59,18 +60,17 @@ function MiniCartDrawer({ open, onClose }) {
                 className="grid grid-cols-[72px_minmax(0,1fr)] gap-3 py-4"
               >
                 <div className="h-[86px] overflow-hidden rounded-lg bg-secondary">
-                  {item.productInfo?.imageUrl ? (
-                    <img
-                      src={item.productInfo.imageUrl}
-                      alt={item.productInfo?.name || 'Товар'}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
+                  <CartPhoto
+                    item={item.productInfo}
+                    sizes="72px"
+                    alt={item.productInfo?.name || 'Товар'}
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  >
                     <div className="flex h-full items-center justify-center px-2 text-center text-[11px] text-muted">
                       Нет фото
                     </div>
-                  )}
+                  </CartPhoto>
                 </div>
                 <div className="min-w-0">
                   <p className="line-clamp-2 text-sm font-semibold leading-snug">

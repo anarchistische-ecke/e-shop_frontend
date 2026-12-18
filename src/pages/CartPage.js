@@ -1,3 +1,4 @@
+import CartPhoto from '../components/media/CartPhoto';
 import { CartSuggestions, nextDiscount, PendingOrderLink } from '../features/checkout/CartExtras';
 import { loadCheckoutDraft } from '../features/checkout/draftStorage';
 import React, { useContext, useEffect, useState } from 'react';
@@ -237,9 +238,12 @@ function CartPage() {
                       className="grid grid-cols-[4.25rem_minmax(0,1fr)_auto] gap-x-3 gap-y-2 p-3 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:gap-x-4 sm:p-4"
                     >
                       <div className="h-[4.25rem] w-[4.25rem] overflow-hidden rounded-md bg-secondary sm:row-span-2 sm:h-24 sm:w-24">
-                        {item.productInfo?.imageUrl ? (
-                          <img src={item.productInfo.imageUrl} alt="" className="h-full w-full object-cover" />
-                        ) : null}
+                        <CartPhoto
+                          item={item.productInfo}
+                          sizes="(min-width: 640px) 96px, 68px"
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
                       </div>
                       <div className="col-span-2 min-w-0 sm:col-span-1">
                         <h2 className="break-words text-base font-semibold leading-snug sm:text-lg">
