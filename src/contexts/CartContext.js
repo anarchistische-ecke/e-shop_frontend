@@ -14,7 +14,7 @@ import { subscribeToAuthChanges } from '../utils/auth';
 import { resolveCartSessionAfterAuthChange } from '../utils/account';
 import { createNotification } from '../utils/notifications';
 import { getCustomerSafeErrorMessage } from '../utils/customerErrors';
-import { moneyToNumber, getPrimaryImageUrl, getPrimaryVariant } from '../utils/product';
+import { moneyToNumber, getPrimaryImageMedia, getPrimaryImageUrl, getPrimaryVariant } from '../utils/product';
 import {
   METRIKA_GOALS,
   trackCartChange,
@@ -44,6 +44,7 @@ function enrichCartItems(items = [], pricing = null) {
             variantName: product.variantName,
             size: product.size,
             color: product.color,
+            imageMedia: product.primaryMedia || product.image?.media,
             imageUrl: product.primaryMedia?.url || product.image?.url || ''
           }
         : null,
@@ -115,6 +116,7 @@ export function CartProvider({ children }) {
         const view = await getCartView(id);
         setRawItems(Array.isArray(view?.items) ? view.items : []);
         setPricing(view?.pricing || null);
+        return view;
       } catch (err) {
         console.error('Failed to load cart:', err);
       }
@@ -219,6 +221,7 @@ export function CartProvider({ children }) {
           variantName: selectedVariant?.name || selectedVariant?.sku || targetVariant,
           quantity: quantityValue,
           unitPriceValue: moneyToNumber(selectedVariant?.price || product?.price),
+          imageMedia: getPrimaryImageMedia(product, targetVariant),
           imageUrl: getPrimaryImageUrl(product, targetVariant) || getPrimaryImageUrl(product),
         });
         trackCartChange('add', product, {
@@ -261,8 +264,9 @@ export function CartProvider({ children }) {
         }
         const quantityValue = normalizeCartQuantity(quantity);
         await addItemToCart(id, targetVariant, quantityValue);
-        await syncCart(id);
-        const syncedItem = items.find((item) => item.variantId === targetVariant);
+        const view = await syncCart(id);
+        const syncedItems = Array.isArray(view?.items) ? enrichCartItems(view.items, view.pricing) : items;
+        const syncedItem = syncedItems.find((item) => item.variantId === targetVariant);
         setLastAddedItem({
           id: `${targetVariant}-${Date.now()}`,
           productId: syncedItem?.productInfo?.id || targetVariant,
@@ -270,6 +274,7 @@ export function CartProvider({ children }) {
           variantName: syncedItem?.productInfo?.variantName || targetVariant,
           quantity: quantityValue,
           unitPriceValue: syncedItem?.unitPriceValue || 0,
+          imageMedia: syncedItem?.productInfo?.imageMedia,
           imageUrl: syncedItem?.productInfo?.imageUrl || ''
         });
         return { ok: true };

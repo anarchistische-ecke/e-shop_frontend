@@ -1,3 +1,4 @@
+import CartPhoto from '../../components/media/CartPhoto';
 import React from 'react';
 import { moneyToNumber } from '../../utils/product';
 import { ORDER_DELIVERY_NOTE } from '../../utils/delivery';
@@ -16,9 +17,13 @@ function CheckoutSummary({ items, itemsCount, pricing, total, payableTotal, form
         {items.map((item) => (
           <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-sm">
             <div className="flex min-w-0 items-start gap-3">
-              {item.productInfo?.imageUrl ? (
-                <img src={item.productInfo.imageUrl} alt="" className="h-11 w-11 shrink-0 rounded-md object-cover" loading="lazy" />
-              ) : null}
+              <CartPhoto
+                item={item.productInfo}
+                sizes="44px"
+                alt=""
+                className="h-11 w-11 shrink-0 rounded-md object-cover"
+                loading="lazy"
+              />
               <div className="min-w-0">
                 <p className="break-words font-medium leading-snug">{item.productInfo?.name || 'Товар'}</p>
                 <p className="mt-1 text-xs text-muted">{(item.productInfo?.variantName || item.productInfo?.size) && <span>{item.productInfo.variantName || item.productInfo.size} · </span>}{item.quantity} шт.</p>

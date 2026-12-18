@@ -1,3 +1,4 @@
+import CartPhoto from '../media/CartPhoto';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card } from '../ui';
@@ -44,17 +45,16 @@ function LastAddedCartNotice({ lastAddedItem, onDismiss }) {
 
         <div className="mt-3 grid grid-cols-[56px_minmax(0,1fr)] gap-3">
           <div className="h-14 w-14 overflow-hidden rounded-xl border border-ink/10 bg-sand/60">
-            {lastAddedItem.imageUrl ? (
-              <img
-                src={lastAddedItem.imageUrl}
-                alt={lastAddedItem.name}
-                className="h-full w-full object-cover"
-              />
-            ) : (
+            <CartPhoto
+              item={lastAddedItem}
+              sizes="56px"
+              alt={lastAddedItem.name}
+              className="h-full w-full object-cover"
+            >
               <div className="flex h-full w-full items-center justify-center text-[10px] text-muted">
                 Фото
               </div>
-            )}
+            </CartPhoto>
           </div>
           <div className="min-w-0">
             <p className="truncate text-xs text-muted">
