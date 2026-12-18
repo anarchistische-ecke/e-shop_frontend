@@ -128,6 +128,7 @@ export const storefrontRouteConfig = [
   { id: 'payment-info', path: '/info/payment', renderMode: 'ssr' },
   { id: 'delivery-info', path: '/info/delivery', renderMode: 'ssr' },
   { id: 'production-info', path: '/info/production', renderMode: 'ssr' },
+  { id: 'kazanova', path: '/brands/kazanova', renderMode: 'ssr' },
   { id: 'catalog', path: '/catalog', renderMode: 'ssr' },
   { id: 'legal-info', path: '/info/legal', renderMode: 'ssr' },
   { id: 'privacy-policy', path: '/konfidentsialnost-i-zashchita-informatsii', renderMode: 'ssr' },

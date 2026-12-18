@@ -38,10 +38,12 @@ import {
   buildWebPageJsonLd
 } from '../seo/schema';
 import {
+  getBeddingCollection,
   getListingCanonicalPath,
   getListingRobots,
   hasListingSeoVariant
 } from '../seo/listing';
+import { BEDDING_COLLECTIONS } from '../seo/collections';
 import QuickViewSheet from '../components/commerce/QuickViewSheet';
 import { GridIcon, ListIcon } from '../components/header/icons';
 
@@ -72,7 +74,9 @@ function CategoryPage() {
     resultsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [params.page]);
 
+  const collection = getBeddingCollection(params, { source: 'category', categorySlug: slug });
   const heading = useMemo(() => {
+    if (collection) return collection.heading;
     if (list.activeCategory?.presentation?.marketingTitle) {
       return list.activeCategory.presentation.marketingTitle;
     }
@@ -86,9 +90,10 @@ function CategoryPage() {
       return 'Новинки';
     }
     return 'Каталог';
-  }, [list.activeCategory?.name, list.activeCategory?.presentation?.marketingTitle, slug]);
+  }, [collection, list.activeCategory?.name, list.activeCategory?.presentation?.marketingTitle, slug]);
 
   const headingNote = useMemo(() => {
+    if (collection) return collection.note;
     if (list.activeCategory?.presentation?.marketingSubtitle) {
       return list.activeCategory.presentation.marketingSubtitle;
     }
@@ -99,7 +104,7 @@ function CategoryPage() {
       return 'Свежие поступления из последних коллекций.';
     }
     return list.headingNote;
-  }, [list.activeCategory?.presentation?.marketingSubtitle, list.headingNote, slug]);
+  }, [collection, list.activeCategory?.presentation?.marketingSubtitle, list.headingNote, slug]);
   const isListingVariant = useMemo(
     () => hasListingSeoVariant(params, { source: 'category', categorySlug: slug }),
     [params, slug]
@@ -109,6 +114,7 @@ function CategoryPage() {
     [list.activeCategory?.slug, params, slug]
   );
   const baseTitle = useMemo(() => {
+    if (collection) return `${heading} KAZANOV.A — купить с доставкой`;
     if (list.activeCategory?.presentation?.seoTitle) {
       return list.activeCategory.presentation.seoTitle;
     }
@@ -122,9 +128,10 @@ function CategoryPage() {
       return 'Новинки домашнего текстиля';
     }
     return `${heading} — каталог домашнего текстиля`;
-  }, [heading, list.activeCategory?.name, list.activeCategory?.presentation?.seoTitle, slug]);
+  }, [collection, heading, list.activeCategory?.name, list.activeCategory?.presentation?.seoTitle, slug]);
   const seoTitle = params.page > 1 ? `${baseTitle} — страница ${params.page}` : baseTitle;
   const baseDescription =
+    collection?.description ||
     list.activeCategory?.presentation?.seoDescription ||
     list.activeCategory?.description ||
     headingNote ||
@@ -132,7 +139,7 @@ function CategoryPage() {
   const seoDescription = params.page > 1
     ? `${heading}, страница ${params.page}. ${baseDescription}`
     : baseDescription;
-  const categoryPresentation = list.activeCategory?.presentation || null;
+  const categoryPresentation = collection ? null : list.activeCategory?.presentation || null;
   const categoryCatalogImage =
     categoryPresentation?.seoImage?.url ||
     list.activeCategory?.imageUrl ||
@@ -151,9 +158,10 @@ function CategoryPage() {
       buildBreadcrumbJsonLd([
         { name: 'Главная', path: '/' },
         { name: 'Каталог', path: '/catalog' },
+        ...(collection ? [{ name: 'Постельное бельё', path: '/category/kpb' }] : []),
         { name: heading, path: canonicalPath }
       ]),
-    [canonicalPath, heading]
+    [canonicalPath, collection, heading]
   );
   const categoryJsonLd = useMemo(() => {
     const webPage = buildWebPageJsonLd({
@@ -303,6 +311,10 @@ function CategoryPage() {
           <span className="text-ink/40">›</span>
           <Link to="/catalog" className="hover:text-primary transition">Каталог</Link>
           <span className="text-ink/40">›</span>
+          {collection && <>
+            <Link to="/category/kpb" className="hover:text-primary">Постельное бельё</Link>
+            <span className="text-ink/40">›</span>
+          </>}
           <span className="text-ink">{heading}</span>
         </nav>
 
@@ -319,6 +331,16 @@ function CategoryPage() {
             </p>
           ) : null}
         </div>
+
+        {slug === 'kpb' && params.page === 1 && !isListingVariant && (
+          <nav aria-label="Подборки постельного белья" className="mt-2 flex gap-x-5 overflow-x-auto text-sm text-primary lg:flex-wrap">
+            {collection && <Link className="flex min-h-11 shrink-0 items-center underline" to="/category/kpb">Все комплекты</Link>}
+            {BEDDING_COLLECTIONS.filter((entry) => entry !== collection).map(({ path, label }) => (
+              <Link key={path} className="flex min-h-11 shrink-0 items-center hover:underline" to={path}>{label}</Link>
+            ))}
+            <Link className="flex min-h-11 shrink-0 items-center font-semibold hover:underline" to="/brands/kazanova">KAZANOV.A</Link>
+          </nav>
+        )}
 
         {list.childCategories.length > 0 ? (
           <nav aria-label="Подкатегории" className="mt-3 flex gap-x-5 overflow-x-auto border-y border-ink/10 scrollbar-hide lg:flex-wrap">

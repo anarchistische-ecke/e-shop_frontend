@@ -27,7 +27,7 @@ import {
   buildLegalRuntimeTokens
 } from '../src/pages/legal/legalDocuments.js';
 
-const DIRECTORY_ROUTE_IDS = new Set(['catalog', 'category', 'product']);
+const DIRECTORY_ROUTE_IDS = new Set(['catalog', 'category', 'product', 'kazanova']);
 const HOME_PRODUCT_REFERENCE_KINDS = new Set(['product', 'product_id', 'product_slug']);
 const HOME_CATEGORY_REFERENCE_KINDS = new Set(['category', 'category_id', 'category_slug']);
 const CATALOGUE_CARD_BATCH_SIZE = 48;
@@ -598,9 +598,12 @@ export async function loadSsrRequestData({
     return { ssrData, statusCode };
   }
 
-  const listing = route.id === 'category' || route.id === 'catalog'
-    ? listingOptions(route.id, params, requestQuery)
-    : null;
+  let listing = null;
+  if (route.id === 'category' || route.id === 'catalog') {
+    listing = listingOptions(route.id, params, requestQuery);
+  } else if (route.id === 'kazanova') {
+    listing = listingOptions('catalog', {}, { brand: 'kazanova' });
+  }
   const cmsPageSlug = CMS_PAGE_SLUG_BY_ROUTE_ID[route.id];
   const isAboutPage = route.id === 'about';
   const isEditorialPage = route.id === 'editorial-page' || isAboutPage;

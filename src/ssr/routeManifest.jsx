@@ -9,6 +9,7 @@ import {
 } from './routeConfig';
 
 const AboutPage = lazy(() => import('../pages/AboutPage'));
+const KazanovaPage = lazy(() => import('../pages/KazanovaPage'));
 const CataloguePage = lazy(() => import('../pages/CataloguePage'));
 const CategoryPage = lazy(() => import('../pages/CategoryPage'));
 const DeliveryInfoPage = lazy(() => import('../pages/DeliveryInfoPage'));
@@ -88,6 +89,7 @@ const routeRenderers = {
   'payment-info': () => CsrRoute(<PaymentInfoPage />),
   'delivery-info': () => CsrRoute(<DeliveryInfoPage />),
   'production-info': () => CsrRoute(<ProductionInfoPage />),
+  kazanova: () => CsrRoute(<KazanovaPage />),
   catalog: () => CsrRoute(<CataloguePage />),
   'legal-info': () => CsrRoute(<LegalInfoPage />),
   'privacy-policy': () => CsrRoute(<PrivacyPolicyPage />),

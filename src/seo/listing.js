@@ -1,3 +1,4 @@
+import { BEDDING_COLLECTIONS } from './collections.js';
 import { getDefaultProductListSort } from '../features/product-list/url.js';
 
 function normalizeText(value) {
@@ -9,7 +10,7 @@ function normalizePositiveInteger(value, fallback = 1) {
   return Number.isInteger(numeric) && numeric > 0 ? numeric : fallback;
 }
 
-export function hasListingSeoVariant(params = {}, { source = 'catalog', categorySlug = '' } = {}) {
+function isFiltered(params = {}, { source = 'catalog', categorySlug = '' } = {}) {
   const defaultSort = getDefaultProductListSort({ source, categorySlug });
   return Boolean(
     normalizeText(params.query) ||
@@ -26,12 +27,25 @@ export function hasListingSeoVariant(params = {}, { source = 'catalog', category
   );
 }
 
+export function getBeddingCollection(params = {}, options = {}) {
+  if (options.source !== 'category' || options.categorySlug !== 'kpb') return undefined;
+  return BEDDING_COLLECTIONS.find(({ key, value }) =>
+    params[key] === value && !isFiltered({ ...params, [key]: '' }, options)
+  );
+}
+
+export function hasListingSeoVariant(params = {}, options = {}) {
+  return isFiltered(params, options) && !getBeddingCollection(params, options);
+}
+
 export function getListingCanonicalPath({ source = 'catalog', categorySlug = '', params = {} } = {}) {
   const slug = normalizeText(categorySlug);
   const path = source === 'category' && slug && slug !== 'popular'
     ? `/category/${encodeURIComponent(slug)}`
     : '/catalog';
   const page = normalizePositiveInteger(params.page, 1);
+  const collection = getBeddingCollection(params, { source, categorySlug });
+  if (collection) return page > 1 ? `${collection.path}&page=${page}` : collection.path;
   return page > 1 && !hasListingSeoVariant(params, { source, categorySlug })
     ? `${path}?page=${page}`
     : path;
