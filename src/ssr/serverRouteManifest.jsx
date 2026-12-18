@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 import AboutPage from '../pages/AboutPage';
+import KazanovaPage from '../pages/KazanovaPage';
 import CataloguePage from '../pages/CataloguePage';
 import CategoryPage from '../pages/CategoryPage';
 import DeliveryInfoPage from '../pages/DeliveryInfoPage';
@@ -70,6 +71,7 @@ const routeRenderers = {
   'payment-info': () => RouteBoundary(<PaymentInfoPage />),
   'delivery-info': () => RouteBoundary(<DeliveryInfoPage />),
   'production-info': () => RouteBoundary(<ProductionInfoPage />),
+  kazanova: () => RouteBoundary(<KazanovaPage />),
   catalog: () => RouteBoundary(<CataloguePage />),
   'legal-info': () => RouteBoundary(<LegalInfoPage />),
   'privacy-policy': () => RouteBoundary(<PrivacyPolicyPage />),

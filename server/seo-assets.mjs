@@ -1,4 +1,5 @@
-import { getCategories, getCmsEditorialIndexPaths, getCmsPage, getProducts } from '../src/api/index.js';
+import { BEDDING_COLLECTIONS } from '../src/seo/collections.js';
+import { getCatalogueListing, getCategories, getCmsEditorialIndexPaths, getCmsPage, getProducts } from '../src/api/index.js';
 import { legalTokens } from '../src/data/legal/constants.js';
 import { readEnv } from '../src/config/runtime.js';
 import { buildProductPath } from '../src/utils/url.js';
@@ -21,6 +22,7 @@ const TRACKING_CLEAN_PARAMS = [
 const CORE_PUBLIC_PATHS = [
   '/',
   '/catalog',
+  '/brands/kazanova',
   '/category/new',
   '/info/delivery',
   '/info/payment',
@@ -95,6 +97,7 @@ function sortSitemapEntries(urls) {
 export function buildSitemapEntries({
   products = [],
   categories = [],
+  beddingFacets = {},
   editorialPaths = [],
   origin = legalTokens.SITE_URL
 } = {}) {
@@ -106,6 +109,14 @@ export function buildSitemapEntries({
     .filter((category) => category && category.isActive !== false)
     .forEach((category) => {
       const token = resolveCategoryToken(category);
+      if (token === 'kpb') {
+        for (const entry of BEDDING_COLLECTIONS) {
+          const facets = entry.key === 'bedSize' ? beddingFacets.bedSizes : beddingFacets.fabrics;
+          if (facets?.some((facet) => facet.key === entry.value && facet.count > 0)) {
+            urls.add(`${normalizeOrigin(origin)}${entry.path}`);
+          }
+        }
+      }
       if (token && token !== 'popular' && token !== 'search') {
         urls.add(buildAbsoluteUrl(`/category/${encodeURIComponent(token)}`, origin));
       }
@@ -161,7 +172,16 @@ async function loadCatalogueEntries(origin) {
   if (!Array.isArray(products) || !Array.isArray(categories)) {
     throw new Error('Invalid catalogue response');
   }
-  return buildSitemapEntries({ origin, products, categories });
+  let beddingFacets;
+  if (categories.some((category) => category?.slug === 'kpb' && category.isActive !== false)) {
+    try {
+      const listing = await getCatalogueListing({ category: 'kpb', page: 0, size: 1, signal });
+      beddingFacets = listing?.facets;
+    } catch (error) {
+      console.warn('Sitemap bedding facets unavailable', error.message);
+    }
+  }
+  return buildSitemapEntries({ origin, products, categories, beddingFacets });
 }
 
 export function createSeoAssetsHandlers({ origin = legalTokens.SITE_URL } = {}) {
