@@ -17,7 +17,8 @@ function CmsPageRenderer({ page }) {
   const { siteSettings } = useCmsSiteSettings();
   const sections = Array.isArray(page?.sections) ? page.sections : [];
   const canonicalPath = page?.path || '/';
-  const shareImage = page?.seoImage?.url || siteSettings?.defaultOgImage?.url || '';
+  const heroImage = sections.find((section) => section.sectionType === 'hero')?.image;
+  const shareImage = page?.seoImage?.url || siteSettings?.defaultOgImage?.url || heroImage?.url || '';
   const isHomeTemplate = page?.template === 'home' || page?.slug === 'home' || page?.path === '/';
   const pageTitle = page?.seoTitle || page?.title || '';
   const pageDescription =

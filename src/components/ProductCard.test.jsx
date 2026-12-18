@@ -82,6 +82,19 @@ describe('ProductCard', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = originalActEnvironment;
   });
 
+  it('shows "Цена не указана" for a card with variants:[], price:null, stock:0', () => {
+    const view = renderCard({
+      ...baseProduct,
+      stock: 0,
+      variants: [],
+      price: null
+    });
+
+    expect(view.container.textContent).toContain('Цена не указана');
+    expect(view.container.textContent).not.toContain('0 ₽');
+    view.unmount();
+  });
+
   it('renders availability once even when the feed repeats it as product copy', () => {
     const view = renderCard({
       ...baseProduct,

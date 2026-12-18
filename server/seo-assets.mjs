@@ -21,7 +21,6 @@ const TRACKING_CLEAN_PARAMS = [
 const CORE_PUBLIC_PATHS = [
   '/',
   '/catalog',
-  '/category/popular',
   '/category/new',
   '/info/delivery',
   '/info/payment',
@@ -107,7 +106,7 @@ export function buildSitemapEntries({
     .filter((category) => category && category.isActive !== false)
     .forEach((category) => {
       const token = resolveCategoryToken(category);
-      if (token) {
+      if (token && token !== 'popular' && token !== 'search') {
         urls.add(buildAbsoluteUrl(`/category/${encodeURIComponent(token)}`, origin));
       }
     });
@@ -157,38 +156,39 @@ export function buildRobotsTxt({ origin = legalTokens.SITE_URL } = {}) {
 }
 
 async function loadCatalogueEntries(origin) {
-  const [productsResult, categoriesResult] = await Promise.allSettled([
-    getProducts(),
-    getCategories()
-  ]);
-
-  return buildSitemapEntries({
-    origin,
-    products: productsResult.status === 'fulfilled' ? productsResult.value : [],
-    categories: categoriesResult.status === 'fulfilled' ? categoriesResult.value : []
-  });
+  const signal = AbortSignal.timeout(15000);
+  const [products, categories] = await Promise.all([getProducts({ signal }), getCategories({ signal })]);
+  if (!Array.isArray(products) || !Array.isArray(categories)) {
+    throw new Error('Invalid catalogue response');
+  }
+  return buildSitemapEntries({ origin, products, categories });
 }
 
 export function createSeoAssetsHandlers({ origin = legalTokens.SITE_URL } = {}) {
   const canonicalOrigin = normalizeOrigin(origin);
   const ttlMs = parsePositiveNumber(readEnv('SEO_ASSET_CACHE_TTL_MS'), DEFAULT_CACHE_TTL_MS);
   let catalogueCache = null;
+  let refresh = null;
 
   async function getCatalogueEntries() {
-    const now = Date.now();
-    if (catalogueCache && catalogueCache.expiresAt > now) {
-      return catalogueCache.entries;
+    if (catalogueCache && catalogueCache.expiresAt > Date.now()) return catalogueCache.entries;
+    if (!refresh) {
+      refresh = loadCatalogueEntries(canonicalOrigin)
+        .then((entries) => {
+          if (catalogueCache && entries.length < catalogueCache.entries.length) {
+            console.warn('Sitemap catalogue URL count decreased', catalogueCache.entries.length, entries.length);
+          }
+          catalogueCache = { entries, expiresAt: Date.now() + ttlMs };
+          return entries;
+        })
+        .catch((error) => {
+          console.warn('Sitemap catalogue refresh failed', error.message);
+          if (catalogueCache) return catalogueCache.entries;
+          throw error;
+        })
+        .finally(() => { refresh = null; });
     }
-
-    try {
-      const entries = await loadCatalogueEntries(canonicalOrigin);
-      catalogueCache = ttlMs > 0
-        ? { entries, expiresAt: now + ttlMs }
-        : null;
-      return entries;
-    } catch {
-      return catalogueCache?.entries ?? buildSitemapEntries({ origin: canonicalOrigin });
-    }
+    return refresh;
   }
 
   async function getSitemapXml() {
@@ -205,7 +205,7 @@ export function createSeoAssetsHandlers({ origin = legalTokens.SITE_URL } = {}) 
     return renderSitemapXml(sortSitemapEntries(urls));
   }
 
-  async function sitemapHandler(_req, res, next) {
+  async function sitemapHandler(_req, res) {
     try {
       const xml = await getSitemapXml();
       res
@@ -214,7 +214,10 @@ export function createSeoAssetsHandlers({ origin = legalTokens.SITE_URL } = {}) 
         .setHeader('Cache-Control', 'no-store')
         .end(xml);
     } catch (error) {
-      next(error);
+      res.status(503)
+        .setHeader('Cache-Control', 'no-store')
+        .setHeader('Retry-After', '60')
+        .end();
     }
   }
 

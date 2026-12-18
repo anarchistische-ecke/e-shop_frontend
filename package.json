@@ -27,6 +27,7 @@
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
     "build": "vite build && vite build --ssr src/entry-server.jsx --outDir dist/server && npm run verify:ssr-bundle",
+    "verify:catalog-seo": "node scripts/check-catalog-seo.mjs",
     "verify:ssr-bundle": "node scripts/verify-ssr-bundle.mjs",
     "indexnow:submit": "node scripts/submit-indexnow.mjs",
     "test": "vitest run",

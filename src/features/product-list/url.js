@@ -1,7 +1,8 @@
 import {
+  PRODUCT_LIST_PAGE_SIZE,
   PRODUCT_LIST_DEFAULT_SORT,
   PRODUCT_LIST_NEW_DEFAULT_SORT
-} from './constants';
+} from './constants.js';
 
 const TRUTHY_VALUES = new Set(['1', 'true', 'yes']);
 
@@ -124,4 +125,34 @@ export function buildCategoryListingHref(categorySlug = '', values = {}) {
   );
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
+}
+
+export function numberOrNull(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function toMinor(value) {
+  const parsed = numberOrNull(value);
+  return parsed === null ? undefined : Math.round(parsed * 100);
+}
+
+export function buildListingRequest({ source, categorySlug, params }) {
+  const specialCategory = categorySlug === 'new' || categorySlug === 'popular';
+  return {
+    category: source === 'category' && !specialCategory ? categorySlug : '',
+    scope: source === 'catalog' ? params.scope : '',
+    q: params.query,
+    brand: params.brand,
+    bedSize: params.bedSize,
+    fabric: params.fabric,
+    minPriceMinor: toMinor(params.minPrice),
+    maxPriceMinor: toMinor(params.maxPrice),
+    inStock: params.inStock,
+    sale: params.sale,
+    sort: categorySlug === 'new' ? 'newest' : params.sort,
+    page: Math.max(0, (params.page || 1) - 1),
+    size: PRODUCT_LIST_PAGE_SIZE
+  };
 }

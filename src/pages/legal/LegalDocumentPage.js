@@ -140,7 +140,9 @@ function LegalDocumentPage({ fileName, onContentReady, className }) {
       );
     }
 
-    return <div ref={containerRef} className="legal-doc-body" dangerouslySetInnerHTML={{ __html: content }} />;
+    // The surrounding page already supplies the document title as its H1.
+    const body = content.replace(/<(\/?)h1(?=[\s>])/gi, '<$1h2');
+    return <div ref={containerRef} className="legal-doc-body" dangerouslySetInnerHTML={{ __html: body }} />;
   };
 
   return (

@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import CmsManagedPage from '../components/cms/CmsManagedPage';
+import { useSsrData } from '../ssr/SsrDataContext';
+import { getCmsEditorialIndexPaths } from '../api';
 import { TruckIcon } from '../components/header/icons';
 import { Button } from '../components/ui';
 import Seo from '../components/Seo';
@@ -9,6 +11,16 @@ import { DELIVERY_DISCLOSURE } from '../utils/delivery';
 
 function DeliveryContact() {
   const { hash } = useLocation();
+  const { hasFaq } = useSsrData();
+  const [showFaq, setShowFaq] = React.useState(Boolean(hasFaq));
+  useEffect(() => {
+    if (hasFaq !== undefined) return;
+    const controller = new AbortController();
+    getCmsEditorialIndexPaths({ signal: controller.signal })
+      .then((paths) => setShowFaq(Array.isArray(paths) && paths.includes('/info/faq')))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [hasFaq]);
   const { siteSettings } = useCmsSiteSettings();
   const phone = String(siteSettings.supportPhone || '').replace(/[^\d+]/g, '');
   const email = siteSettings.supportEmail;
@@ -28,6 +40,7 @@ function DeliveryContact() {
           Сообщите менеджеру ваш город и какие товары вы выбрали. Он уточнит доступные способы и сроки доставки.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
+          {showFaq && <Button as={Link} variant="secondary" to="/info/faq">Частые вопросы</Button>}
           {phone ? <Button as="a" href={`tel:${phone}`}>Позвонить</Button> : null}
           {email ? (
             <Button as="a" variant={phone ? 'secondary' : 'primary'} href={`mailto:${email}?subject=${encodeURIComponent('Уточнить доставку до оплаты')}`}>

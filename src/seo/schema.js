@@ -222,7 +222,7 @@ export function buildBreadcrumbJsonLd(items = [], { origin = DEFAULT_ORIGIN } = 
   const lastUrl = normalizedItems[normalizedItems.length - 1].url;
   return pruneStructuredData({
     '@type': 'BreadcrumbList',
-    '@id': `${lastUrl.replace(/\/$/, '')}/#breadcrumb`,
+    '@id': `${lastUrl}#breadcrumb`,
     itemListElement: normalizedItems.map((item, index) => ({
       '@type': 'ListItem',
       position: index + 1,
@@ -248,7 +248,7 @@ export function buildWebPageJsonLd({
 
   return pruneStructuredData({
     '@type': type,
-    '@id': `${pageUrl.replace(/\/$/, '') || baseUrl}/#webpage`,
+    '@id': `${pageUrl}#webpage`,
     url: pageUrl,
     name: normalizeText(title),
     description: normalizeText(description),
@@ -336,7 +336,7 @@ export function buildProductJsonLd({
 
   return pruneStructuredData({
     '@type': 'Product',
-    '@id': `${productUrl.replace(/\/$/, '')}/#product`,
+    '@id': `${productUrl}#product`,
     name: normalizeText(title) || getProductDisplayName(product),
     description: resolvedDescription,
     url: productUrl,

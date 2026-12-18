@@ -196,7 +196,7 @@ function SearchPage() {
                   ))}
                 </div>
                 {list.totalPages > 1 ? (
-                  <ProductPagination safePage={list.safePage} totalPages={list.totalPages} visiblePages={list.visiblePages} onPageChange={(page) => updateParams({ page }, { resetPage: false })} />
+                  <ProductPagination safePage={list.safePage} totalPages={list.totalPages} />
                 ) : null}
               </>
             ) : (

@@ -77,12 +77,7 @@ function renderResourceHints(ssrData = {}) {
   const preconnectTags = Array.from(new Set(hints.imagePreconnectOrigins || []))
     .filter(Boolean)
     .map((origin) => `<link rel="preconnect" href="${escapeHtml(origin)}" crossorigin />`);
-  const lcpImage = hints.lcpImage;
-  const preloadTag = lcpImage?.href
-    ? `<link rel="preload" as="image" href="${escapeHtml(lcpImage.href)}"${lcpImage.imagesrcset ? ` imagesrcset="${escapeHtml(lcpImage.imagesrcset)}"` : ''}${lcpImage.imagesizes ? ` imagesizes="${escapeHtml(lcpImage.imagesizes)}"` : ''} fetchpriority="high" />`
-    : '';
-
-  return [...preconnectTags, preloadTag].filter(Boolean).join('');
+  return preconnectTags.join('');
 }
 
 function renderMetrikaNoscript(runtimeConfig = {}) {
@@ -555,6 +550,7 @@ export async function createStorefrontServer(options = {}) {
       if (campaignBoundary !== null) {
         res.setHeader('X-CMS-Campaign-Next-Boundary', new Date(campaignBoundary).toISOString());
       }
+      if (statusCode === 503) res.setHeader('Retry-After', '60');
       res
         .status(statusCode)
         .setHeader('Content-Type', 'text/html; charset=utf-8')

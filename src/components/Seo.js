@@ -85,7 +85,10 @@ function Seo({
   );
   const canonicalUrl = getCanonicalUrl(canonicalPath, { origin: legalTokens.SITE_URL });
   const explicitImageUrl = normalizeImageUrl(image);
-  const fallbackImage = isFallbackActive ? null : siteSettings?.defaultOgImage;
+  const configuredImage = isFallbackActive ? null : siteSettings?.defaultOgImage;
+  const fallbackImage = configuredImage?.url || type === 'product'
+    ? configuredImage
+    : { url: '/media/linen-bedroom.jpg', alt: 'Спальня с постельным бельём' };
   const imageUrl = explicitImageUrl || normalizeImageUrl(fallbackImage?.url);
   const resolvedImageAlt = explicitImageUrl
     ? normalizeText(imageAlt)

@@ -191,6 +191,15 @@ export function matchStorefrontRoute(pathname = '/') {
   for (const route of storefrontRouteConfig) {
     const match = matchPath(route.path, pathname);
     if (match) {
+      if (route.id === 'category') {
+        try {
+          const slug = decodeURIComponent(match.params.slug);
+          if (slug.includes('/') || slug.includes('\\')) break;
+          return { route, params: { slug } };
+        } catch {
+          break;
+        }
+      }
       return {
         route,
         params: match.params || {}

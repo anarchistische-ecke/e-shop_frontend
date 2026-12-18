@@ -10,6 +10,7 @@ import {
   getCmsCampaign,
   getCmsCampaigns,
   getCmsEditorialPage,
+  getCmsEditorialIndexPaths,
   getCmsLegalDocument,
   getCmsNavigation,
   getCmsPage,
@@ -17,6 +18,8 @@ import {
   getCmsSiteSettings,
   getProduct
 } from '../src/api/index.js';
+import { buildListingRequest, parseProductListSearchParams } from '../src/features/product-list/url.js';
+import { hasListingSeoVariant } from '../src/seo/listing.js';
 import { readEnv } from '../src/config/runtime.js';
 import { legalTokens } from '../src/data/legal/constants.js';
 import {
@@ -154,45 +157,48 @@ async function loadSharedCmsData() {
   };
 }
 
-function normalizeQueryValue(value) {
-  return Array.isArray(value) ? value[0] : value;
+function listingOptions(routeId, params, query) {
+  const categorySlug = routeId === 'category' ? params.slug : '';
+  const options = { source: routeId, categorySlug };
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    search.set(key, Array.isArray(value) ? value[0] : value);
+  }
+  return { ...options, params: parseProductListSearchParams(search, options) };
 }
 
-function listingParamsForRoute(routeId, params, requestQuery) {
-  const categorySlug = routeId === 'category' ? params?.slug : '';
-  const page = Math.max(0, (Number(normalizeQueryValue(requestQuery?.page)) || 1) - 1);
-  const rublesToMinor = (value) => {
-    const parsed = Number(normalizeQueryValue(value));
-    return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : undefined;
-  };
-  return {
-    category: categorySlug && !['new', 'popular'].includes(categorySlug) ? categorySlug : '',
-    scope: routeId === 'catalog' ? normalizeQueryValue(requestQuery?.scope) : '',
-    q: normalizeQueryValue(requestQuery?.query),
-    brand: normalizeQueryValue(requestQuery?.brand),
-    bedSize: normalizeQueryValue(requestQuery?.bedSize),
-    fabric: normalizeQueryValue(requestQuery?.fabric),
-    minPriceMinor: rublesToMinor(requestQuery?.minPrice),
-    maxPriceMinor: rublesToMinor(requestQuery?.maxPrice),
-    inStock: ['1', 'true', 'yes'].includes(String(normalizeQueryValue(requestQuery?.inStock) || '').toLowerCase()),
-    sale: ['1', 'true', 'yes'].includes(String(normalizeQueryValue(requestQuery?.sale) || '').toLowerCase()),
-    sort: categorySlug === 'new' ? 'newest' : normalizeQueryValue(requestQuery?.sort) || 'bestMatch',
-    page,
-    size: 12
-  };
+function listingStatus(directory, options) {
+  if (!directory) return 503;
+  const { categorySlug, params } = options;
+  if (categorySlug && !['new', 'popular'].includes(categorySlug)) {
+    const exists = directory.categories.some((category) =>
+      category.isActive !== false &&
+      [category.slug || category.id || category.name, category.id].includes(categorySlug)
+    );
+    if (!exists) return 404;
+  }
+  if (params.page > Math.max(1, directory.listing.totalPages) && !hasListingSeoVariant(params, options)) {
+    return 404;
+  }
+  return 200;
 }
 
-async function loadDirectoryData({ routeId, params, requestQuery }) {
+async function loadDirectoryData(routeId, options) {
   try {
-    const listingParams = listingParamsForRoute(routeId, params, requestQuery);
+    const listingParams = options ? buildListingRequest(options) : {};
     const cacheKey = `catalogue:directory:${routeId}:${JSON.stringify(listingParams)}`;
     return await readThroughCache(cacheKey, async () => {
-      const shouldLoadListing = routeId === 'catalog' || routeId === 'category';
+      const signal = AbortSignal.timeout(6000);
       const [categories, brands, listing] = await Promise.all([
-        getCategories(),
-        getBrands(),
-        shouldLoadListing ? getCatalogueListing(listingParams) : Promise.resolve(null)
+        getCategories({ signal }),
+        getBrands({ signal }),
+        options ? getCatalogueListing({ ...listingParams, signal }) : null
       ]);
+      if (!Array.isArray(categories) || (options && (
+        !Array.isArray(listing?.items) || !Number.isInteger(listing.totalPages)
+      ))) {
+        throw new Error('Invalid catalogue directory');
+      }
 
       return {
         categories: Array.isArray(categories) ? categories : [],
@@ -426,10 +432,13 @@ async function loadCmsCollectionsSeed(page) {
 }
 
 async function loadProductSeed(productId) {
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(productId)) {
+    return { product: null, productId, notFound: true };
+  }
   try {
     const product = await readThroughCache(
       `product:${productId}`,
-      () => getProduct(productId)
+      () => getProduct(productId, { signal: AbortSignal.timeout(6000) })
     );
 
     if (!product || product?.isActive === false) {
@@ -449,7 +458,9 @@ async function loadProductSeed(productId) {
     return {
       product: null,
       productId,
-      notFound: error?.status === 404,
+      // Older API releases used a validation error for absent products.
+      notFound: error?.status === 404 ||
+        (error?.status === 400 && error.message === `Product not found: ${productId}`),
       error
     };
   }
@@ -568,52 +579,6 @@ export function buildClientRuntimeConfig({ requestOrigin = '' } = {}) {
   };
 }
 
-function imageSourceSet(media, format = 'webp') {
-  const variants = Array.isArray(media?.sources?.[format]) ? media.sources[format] : [];
-  return variants
-    .filter((variant) => variant?.url && variant?.width)
-    .map((variant) => `${variant.url} ${variant.width}w`)
-    .join(', ');
-}
-
-function firstDirectoryMedia(directory) {
-  const productMedia = (Array.isArray(directory?.products) ? directory.products : [])
-    .map((product) => product?.primaryMedia || product?.images?.[0]?.media)
-    .find((media) => media?.url);
-  if (productMedia) {
-    return productMedia;
-  }
-
-  return (Array.isArray(directory?.categories) ? directory.categories : [])
-    .map((category) => category?.media)
-    .find((media) => media?.url) || null;
-}
-
-function buildPerformanceHints({ directory, runtimeConfig }) {
-  const imageOrigins = [runtimeConfig.imageCdnBase]
-    .filter(Boolean)
-    .map((value) => {
-      try {
-        return new URL(value).origin;
-      } catch (error) {
-        return '';
-      }
-    })
-    .filter(Boolean);
-  const lcpImage = firstDirectoryMedia(directory);
-
-  return {
-    imagePreconnectOrigins: Array.from(new Set(imageOrigins)),
-    lcpImage: lcpImage?.url
-      ? {
-          href: lcpImage.url,
-          imagesrcset: imageSourceSet(lcpImage, 'webp') || imageSourceSet(lcpImage, 'jpeg'),
-          imagesizes: '(min-width: 1024px) 24rem, (min-width: 640px) 42vw, 92vw'
-        }
-      : null
-  };
-}
-
 export async function loadSsrRequestData({
   route,
   params = {},
@@ -633,6 +598,9 @@ export async function loadSsrRequestData({
     return { ssrData, statusCode };
   }
 
+  const listing = route.id === 'category' || route.id === 'catalog'
+    ? listingOptions(route.id, params, requestQuery)
+    : null;
   const cmsPageSlug = CMS_PAGE_SLUG_BY_ROUTE_ID[route.id];
   const isAboutPage = route.id === 'about';
   const isEditorialPage = route.id === 'editorial-page' || isAboutPage;
@@ -647,12 +615,13 @@ export async function loadSsrRequestData({
     legalSeed,
     homeCampaigns,
     promoCampaign,
+    faqPaths,
     previewTarget
   ] =
     await Promise.all([
       loadSharedCmsData(),
       route.id === 'home' || DIRECTORY_ROUTE_IDS.has(route.id)
-        ? loadDirectoryData({ routeId: route.id, params, requestQuery })
+        ? loadDirectoryData(route.id, listing)
         : Promise.resolve(null),
       isEditorialPage
         ? loadEditorialPageSeed(editorialPath, isAboutPage ? 'about' : undefined)
@@ -669,6 +638,9 @@ export async function loadSsrRequestData({
       route.id === 'promo' && params.slug
         ? getCmsCampaign(params.slug).catch((error) => ({ error }))
         : Promise.resolve(null),
+      route.id === 'delivery-info'
+        ? getCmsEditorialIndexPaths({ signal: AbortSignal.timeout(2000) }).catch(() => [])
+        : null,
       route.id === 'cms-preview' && previewToken
         ? getCmsPreviewSession(previewToken).catch((error) => ({ error }))
         : Promise.resolve(null)
@@ -696,6 +668,9 @@ export async function loadSsrRequestData({
     ssrData.directory = resolvedDirectory;
   }
 
+  if (listing) statusCode = listingStatus(directory, listing);
+  if (Array.isArray(faqPaths)) ssrData.hasFaq = faqPaths.includes('/info/faq');
+
   if (isEditorialPage) {
     statusCode = resolvedPageSeed.statusCode;
     ssrData.routeData = {
@@ -713,8 +688,8 @@ export async function loadSsrRequestData({
       product: productSeed.product,
       notFound: productSeed.notFound
     };
-    if (!productSeed.product && productSeed.notFound) {
-      statusCode = 404;
+    if (!productSeed.product) {
+      statusCode = productSeed.notFound ? 404 : 503;
     }
   }
 
@@ -748,7 +723,7 @@ export async function loadSsrRequestData({
       campaign,
       notFound: !campaign
     };
-    if (!campaign) statusCode = 404;
+    if (!campaign) statusCode = promoCampaign?.error && promoCampaign.error.status !== 404 ? 503 : 404;
   }
 
   if (route.id === 'cms-preview') {
@@ -761,10 +736,19 @@ export async function loadSsrRequestData({
     statusCode = target ? 200 : 401;
   }
 
-  ssrData.performance = buildPerformanceHints({
-    directory: resolvedDirectory,
-    runtimeConfig
-  });
+  if ((listing || productSeed) && statusCode !== 200) {
+    ssrData.routeData = { kind: 'catalogue-error', statusCode };
+  }
+  // The rendered picture selects the format and breakpoint. Guessing from
+  // directory data would preload an unrelated category image on product pages.
+  ssrData.performance = { imagePreconnectOrigins: [] };
+  if (runtimeConfig.imageCdnBase) {
+    try {
+      ssrData.performance.imagePreconnectOrigins.push(new URL(runtimeConfig.imageCdnBase).origin);
+    } catch {
+      // A relative media base requires no separate connection.
+    }
+  }
 
   return { ssrData, statusCode };
 }

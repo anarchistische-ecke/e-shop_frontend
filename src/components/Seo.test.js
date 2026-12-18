@@ -54,6 +54,17 @@ describe('Seo', () => {
     expect(helmetContext.helmet.script.toString()).toContain('\\u003c/script\\u003e');
   });
 
+  it.each(['website', 'product'])('limits the generic share photo to website pages (%s)', (type) => {
+    const helmetContext = {};
+    renderToString(
+      <HelmetProvider context={helmetContext}>
+        <Seo type={type} />
+      </HelmetProvider>
+    );
+    const meta = helmetContext.helmet.meta.toString();
+    expect(meta.includes('/media/linen-bedroom.jpg')).toBe(type === 'website');
+  });
+
   it('uses configured CMS title suffix and description defaults', () => {
     process.env.REACT_APP_SITE_URL = 'http://localhost';
     const helmetContext = {};

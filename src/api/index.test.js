@@ -120,6 +120,21 @@ describe('chat API', () => {
 });
 
 describe('getProducts', () => {
+  it('rejects malformed pages instead of silently truncating the catalogue', async () => {
+    globalThis.fetch = vi.fn(async () => Response.json({ items: [] }));
+    await expect(getProducts()).rejects.toThrow('Invalid product page');
+  });
+
+  it('follows declared page counts even for a short first page', async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      const page = new URL(String(input)).searchParams.get('page');
+      return Response.json([{ id: `p${page}` }], {
+        headers: { 'X-Page': page, 'X-Total-Pages': '3' }
+      });
+    });
+    await expect(getProducts()).resolves.toEqual([{ id: 'p0' }, { id: 'p1' }, { id: 'p2' }]);
+  });
+
   it.each([49, 97, 193])('loads all %s products across backend pages', async (productCount) => {
     const products = Array.from({ length: productCount }, (_, index) => ({
       id: `product-${index + 1}`,
