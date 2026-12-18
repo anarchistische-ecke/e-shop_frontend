@@ -38,7 +38,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-webkit',
-      testMatch: focusedValidationSpecs,
+      testMatch: [...focusedValidationSpecs, /mobile-(cart-continuation|taplink)\.spec\.js$/],
       use: {
         ...devices['iPhone 15'],
         browserName: 'webkit',
