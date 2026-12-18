@@ -11,6 +11,7 @@ import {
   buildClientRuntimeConfig,
   loadSsrRequestData
 } from './ssr-data.mjs';
+import { createYandexFeedHandler } from './yandex-feed.mjs';
 import { createSeoAssetsHandlers } from './seo-assets.mjs';
 import { CMS_PREVIEW_MEDIA_ID, buildProductPath } from '../src/utils/url.js';
 
@@ -373,6 +374,7 @@ export async function createStorefrontServer(options = {}) {
   const seoAssets = createSeoAssetsHandlers({ origin: resolveCanonicalOrigin() });
   app.get('/robots.txt', seoAssets.robotsHandler);
   app.get('/sitemap.xml', seoAssets.sitemapHandler);
+  app.get('/yandex-market.xml', createYandexFeedHandler({ origin: resolveCanonicalOrigin() }));
   app.use(seoAssets.indexNowKeyHandler);
 
   if (isDevelopment && !viteServer && !options.renderModule) {

@@ -239,6 +239,8 @@ function debugLog(label, payload) {
 
 function resolveMetrikaOptions() {
   return {
+    // The router sends the first page view with a sanitized URL.
+    defer: true,
     clickmap: getRuntimeBoolean(
       'metrikaClickmap',
       'REACT_APP_YANDEX_METRIKA_CLICKMAP',
@@ -268,20 +270,39 @@ function resolveMetrikaOptions() {
   };
 }
 
-function getCurrentUrlParts() {
-  if (!canUseBrowser()) {
-    return {
-      path: '',
-      origin: '',
-      searchParams: new URLSearchParams()
-    };
+const PRIVATE_ROUTE = /^\/(order|pay|account|login|manager|admin|__cms-preview|subscribe)(?:\/|$)/i;
+const PUBLIC_PARAMS = new Set([...UTM_KEYS, 'page', 'variant', 'scope', 'brand', 'fabric', 'bedSize', 'sort', 'sale', 'inStock']);
+
+function analyticsPath(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin) return '';
+    const path = decodeURIComponent(url.pathname).replace(/\/+/g, '/');
+    const restricted = path.match(PRIVATE_ROUTE);
+    if (restricted) {
+      return /^\/subscribe\/(confirm|unsubscribe)$/.test(path) ? path : '/' + restricted[1].toLowerCase();
+    }
+    const params = new URLSearchParams();
+    for (const [key, item] of url.searchParams) {
+      if (key === 'yclid' && YANDEX_ID_PATTERN.test(item)) params.set(key, item);
+      if (PUBLIC_PARAMS.has(key) && !valueLooksLikePii(item)) params.set(key, truncateString(item));
+    }
+    return url.pathname + (params.size ? '?' + params.toString() : '');
+  } catch {
+    return '';
   }
-  const url = new URL(window.location.href);
-  return {
-    path: `${url.pathname}${url.search}${url.hash}`,
-    origin: url.origin,
-    searchParams: url.searchParams
-  };
+}
+
+function safeReferrer(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return url.origin === window.location.origin ? url.origin + analyticsPath(value) : url.origin;
+  } catch {
+    return '';
+  }
 }
 
 function resolveDeviceType() {
@@ -307,8 +328,8 @@ function normalizeAttribution(rawAttribution = {}) {
   const attribution = sanitizeAnalyticsParams({
     metrikaUserId: rawAttribution.metrikaUserId,
     utm: rawAttribution.utm,
-    referrer: rawAttribution.referrer,
-    landingPage: rawAttribution.landingPage,
+    referrer: safeReferrer(rawAttribution.referrer),
+    landingPage: analyticsPath(rawAttribution.landingPage),
     currentPath: rawAttribution.currentPath,
     currentOrigin: rawAttribution.currentOrigin,
     sessionStartedAt: rawAttribution.sessionStartedAt,
@@ -340,7 +361,9 @@ function createPurchaseId() {
 function captureAttribution() {
   if (!canUseBrowser()) return {};
 
-  const { path, origin, searchParams } = getCurrentUrlParts();
+  const { origin, href } = window.location;
+  const path = analyticsPath(href);
+  const searchParams = PRIVATE_ROUTE.test(path) ? new URLSearchParams() : new URL(href).searchParams;
   const storedAttribution = safeParseJson(
     readStorage(window.localStorage, ATTRIBUTION_STORAGE_KEY),
     {}
@@ -352,14 +375,16 @@ function captureAttribution() {
     }
     return acc;
   }, {});
-  const yclid = searchParams.get('yclid') || storedAttribution.yclid || '';
+  // A new tagged visit owns its campaign fields. Never mix two campaigns.
+  const tagged = Object.keys(utm).length > 0 || searchParams.has('yclid');
+  const yclid = tagged ? searchParams.get('yclid') : storedAttribution.yclid;
   const firstVisit = !storedAttribution.sessionStartedAt;
   const nextAttribution = normalizeAttribution({
     ...storedAttribution,
-    utm: Object.keys(storedAttribution.utm || {}).length ? storedAttribution.utm : utm,
+    utm: tagged ? utm : storedAttribution.utm,
     yclid,
-    referrer: storedAttribution.referrer || document.referrer || '',
-    landingPage: storedAttribution.landingPage || path,
+    referrer: tagged ? document.referrer : storedAttribution.referrer || document.referrer,
+    landingPage: tagged ? path : storedAttribution.landingPage || path,
     currentPath: path,
     currentOrigin: origin,
     sessionStartedAt: storedAttribution.sessionStartedAt || new Date().toISOString(),
@@ -419,6 +444,8 @@ function callMetrika(method, ...args) {
 function normalizeMoney(value) {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  // The order and catalogue APIs return Money.amount in kopecks.
+  if (typeof value === 'object' && Number.isFinite(value.amount)) return value.amount / 100;
   const parsed = Number(String(value).replace(/\s+/g, '').replace(',', '.'));
   return Number.isFinite(parsed) ? parsed : undefined;
 }
@@ -469,10 +496,10 @@ export function buildEcommerceProduct(product = {}, options = {}) {
     options.price ??
       pricingLine.unitPrice ??
       product.unitPriceValue ??
-      product.price ??
       explicitVariant?.price ??
       product.selectedVariant?.price ??
-      product.variant?.price
+      product.variant?.price ??
+      product.price
   );
   const quantity = normalizeMoney(options.quantity ?? product.quantity) || 1;
   const normalized = {
@@ -582,19 +609,28 @@ export function initAnalytics() {
   window.__cozyhomeMetrikaReady = true;
 }
 
+let previousPage = '';
+
 export function trackPageView(urlPath, title, params = {}) {
   if (!canUseBrowser() || !urlPath) return;
   const attribution = captureAttribution();
+  const path = analyticsPath(urlPath);
+  if (!path) return;
   const safeParams = sanitizeAnalyticsParams({
-    ...params,
-    currentPath: urlPath,
+    ...(PRIVATE_ROUTE.test(path) ? { route_id: params.route_id, page_type: params.page_type } : params),
+    canonical_path: analyticsPath(params.canonical_path),
+    currentPath: path,
     landingPage: attribution.landingPage,
     firstVisit: attribution.firstVisit,
     deviceType: attribution.deviceType,
     browserFamily: attribution.browserFamily
   });
   callMetrika('params', safeParams);
-  callMetrika('hit', urlPath, title ? { title } : undefined);
+  callMetrika('hit', path, {
+    title: PRIVATE_ROUTE.test(path) ? path : title,
+    referer: previousPage || safeReferrer(document.referrer)
+  });
+  previousPage = window.location.origin + path;
 }
 
 export function trackGoal(goal, params = {}) {

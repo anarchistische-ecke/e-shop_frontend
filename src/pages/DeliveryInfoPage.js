@@ -59,10 +59,10 @@ function DeliveryInfoFallbackPage() {
       <div className="page-shell page-shell--narrow page-section">
         <Seo
           title="Доставка"
-          description="Как менеджер согласует способ и сроки доставки после оформления заказа."
+          description={DELIVERY_DISCLOSURE}
           canonicalPath="/info/delivery"
         />
-        <h1 className="mb-3 text-3xl font-semibold leading-tight sm:text-4xl">Доставку согласует менеджер</h1>
+        <h1 className="mb-3 text-3xl font-semibold leading-tight sm:text-4xl">Бесплатная доставка по России</h1>
         <p className="mb-6 max-w-prose leading-7 text-muted">
           {DELIVERY_DISCLOSURE}
         </p>

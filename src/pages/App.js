@@ -77,7 +77,7 @@ function App({ routes = [] }) {
       canonical_path: location.pathname,
       product_id: params?.id,
       category_slug: params?.slug,
-      search_query: new URLSearchParams(location.search).get('q') || ''
+      search_query: new URLSearchParams(location.search).get('query') || ''
     });
   }, [isChromeHiddenRoute, location.pathname, location.search, location.hash]);
 
