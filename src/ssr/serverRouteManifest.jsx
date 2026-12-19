@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 import AboutPage from '../pages/AboutPage';
+import BeddingSizeGuide from '../pages/BeddingSizeGuide';
 import KazanovaPage from '../pages/KazanovaPage';
 import CataloguePage from '../pages/CataloguePage';
 import CategoryPage from '../pages/CategoryPage';
@@ -71,6 +72,7 @@ const routeRenderers = {
   'payment-info': () => RouteBoundary(<PaymentInfoPage />),
   'delivery-info': () => RouteBoundary(<DeliveryInfoPage />),
   'production-info': () => RouteBoundary(<ProductionInfoPage />),
+  'bedding-sizes': () => RouteBoundary(<BeddingSizeGuide />),
   kazanova: () => RouteBoundary(<KazanovaPage />),
   catalog: () => RouteBoundary(<CataloguePage />),
   'legal-info': () => RouteBoundary(<LegalInfoPage />),

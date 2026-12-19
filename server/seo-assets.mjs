@@ -22,6 +22,7 @@ const TRACKING_CLEAN_PARAMS = [
 const CORE_PUBLIC_PATHS = [
   '/',
   '/catalog',
+  '/info/razmery-postelnogo-belya',
   '/brands/kazanova',
   '/category/new',
   '/info/delivery',

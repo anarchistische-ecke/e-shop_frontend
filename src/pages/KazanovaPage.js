@@ -50,6 +50,7 @@ export default function KazanovaPage() {
           </section>
         ))}
       </div>
+      <Link className="mb-6 inline-block text-primary underline" to="/info/razmery-postelnogo-belya">Сравнить размеры комплектов и рассчитать размер простыни →</Link>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl">Из коллекции KAZANOV.A</h2>
         <Link to="/catalog?brand=kazanova" className="font-medium text-primary hover:underline">Все товары бренда →</Link>

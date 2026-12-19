@@ -324,6 +324,12 @@ function CategoryPage() {
             <span className="text-sm text-muted" aria-live="polite">{list.itemsLabel}</span>
           </div>
           {headingNote ? <p className="mt-2 max-w-2xl text-sm text-muted">{headingNote}</p> : null}
+          {slug === 'kpb' && (
+            <div className="mt-1 flex flex-wrap gap-x-5 text-sm text-primary">
+              <Link className="focus-ring-soft inline-flex min-h-11 items-center font-medium underline underline-offset-4" to="/info/razmery-postelnogo-belya">Как выбрать размер</Link>
+              <Link className="focus-ring-soft inline-flex min-h-11 items-center underline underline-offset-4" to="/info/delivery">Бесплатная доставка по России</Link>
+            </div>
+          )}
           {categoryPresentation?.badgeText || categoryPresentation?.ribbonText ? (
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-primary">
               {categoryPresentation.badgeText ? <span>{categoryPresentation.badgeText}</span> : null}
@@ -401,9 +407,9 @@ function CategoryPage() {
             <ProductQuickSizes sizes={list.bedSizes} selectedSize={params.bedSize} onChange={filterProps.onBedSizeChange} />
           </div>
         ) : null}
-        <Link to="/info/delivery" className="focus-ring-soft mt-1 inline-flex min-h-9 items-center text-xs text-muted underline underline-offset-2">
+        {slug !== 'kpb' && <Link to="/info/delivery" className="focus-ring-soft mt-1 inline-flex min-h-9 items-center text-xs text-muted underline underline-offset-2">
           Условия доставки по России
-        </Link>
+        </Link>}
 
         <ProductFiltersSheet
           {...filterProps}
