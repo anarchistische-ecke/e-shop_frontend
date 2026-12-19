@@ -645,7 +645,7 @@ function ProductPage() {
         key: 'shipping',
         icon: 'delivery',
         title: 'Доставка',
-        summary: 'Расчёт после оплаты товаров'
+        summary: 'Бесплатно по России'
       },
       {
         key: 'returns',
