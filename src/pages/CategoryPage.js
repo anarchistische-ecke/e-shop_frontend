@@ -338,6 +338,7 @@ function CategoryPage() {
             {BEDDING_COLLECTIONS.filter((entry) => entry !== collection).map(({ path, label }) => (
               <Link key={path} className="flex min-h-11 shrink-0 items-center hover:underline" to={path}>{label}</Link>
             ))}
+            <Link className="flex min-h-11 shrink-0 items-center hover:underline" to="/info/razmery-postelnogo-belya">Как выбрать размер</Link>
             <Link className="flex min-h-11 shrink-0 items-center font-semibold hover:underline" to="/brands/kazanova">KAZANOV.A</Link>
           </nav>
         )}
