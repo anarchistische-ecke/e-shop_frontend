@@ -2,10 +2,18 @@ const { test, expect } = require('@playwright/test');
 const { mockStorefrontApi } = require('./support/mockStorefrontApi');
 const { products } = require('./fixtures/storefront');
 
+async function openFixtureProduct(page) {
+  // Use the client-rendered shell at the fixture URL. Browser mocks cannot intercept SSR catalog reads.
+  await page.route('**/product/prod-satin-sand*', (route) =>
+    route.continue({ url: new URL('/cart', route.request().url()).href })
+  );
+  await page.goto('/product/prod-satin-sand');
+}
+
 test('buy now submits once on a slow mobile connection', async ({ page }) => {
   const { cartState, stats } = await mockStorefrontApi(page, { addItemDelayMs: 700 });
 
-  await page.goto('/product/prod-satin-sand');
+  await openFixtureProduct(page);
   await expect(page.getByRole('heading', { name: /Песочный сатиновый комплект/i })).toBeVisible();
 
   const buyNowButton = page.getByRole('button', { name: 'Купить сейчас' });
@@ -22,7 +30,7 @@ test('buy now submits once on a slow mobile connection', async ({ page }) => {
 test('mobile product page keeps gallery controls above the sticky cart bar and surfaces purchase info first', async ({ page }) => {
   await mockStorefrontApi(page);
 
-  await page.goto('/product/prod-satin-sand');
+  await openFixtureProduct(page);
   await expect(page.getByRole('heading', { name: /Песочный сатиновый комплект/i })).toBeVisible();
 
   const galleryRail = page.getByTestId('product-gallery-rail');
@@ -34,6 +42,7 @@ test('mobile product page keeps gallery controls above the sticky cart bar and s
   await expect(stickyBar).toBeVisible();
   await expect(purchaseCard).toBeVisible();
   await expect(mobileHighlights).toBeVisible();
+  await expect(mobileHighlights.getByRole('button', { name: 'Доставка Бесплатно по России', exact: true })).toBeVisible();
 
   const [railBox, stickyBox, purchaseBox, highlightsBox] = await Promise.all([
     galleryRail.boundingBox(),
@@ -73,7 +82,7 @@ test('mobile product contents follow the selected bedding size', async ({ page }
     } : product),
   });
 
-  await page.goto('/product/prod-satin-sand');
+  await openFixtureProduct(page);
   const purchaseCard = page.getByTestId('product-purchase-card');
   const contents = purchaseCard.getByRole('list').filter({ hasText: 'Одеяло' });
   await expect(contents.getByRole('listitem')).toHaveText(['Одеяло 155×210 · 1 шт.', 'Простыня 160×220 · 1 шт.']);
@@ -93,7 +102,7 @@ test('mobile product contents follow the selected bedding size', async ({ page }
 test('mobile gallery swipes between images and still opens zoom on tap', async ({ page }) => {
   await mockStorefrontApi(page);
 
-  await page.goto('/product/prod-satin-sand');
+  await openFixtureProduct(page);
   await expect(page.getByRole('heading', { name: /Песочный сатиновый комплект/i })).toBeVisible();
 
   const galleryButton = page
@@ -132,7 +141,7 @@ test('out-of-stock variant disables purchase CTAs and hides fake notify form', a
     ),
   });
 
-  await page.goto('/product/prod-satin-sand');
+  await openFixtureProduct(page);
   await expect(page.getByRole('heading', { name: /Песочный сатиновый комплект/i })).toBeVisible();
 
   await expect(page.getByText('Нет в наличии для выбранного варианта').first()).toBeVisible();
@@ -154,7 +163,7 @@ test.describe('desktop product page variant selector', () => {
   test('size button opens the variant list and selects a size', async ({ page }) => {
     await mockStorefrontApi(page);
 
-    await page.goto('/product/prod-satin-sand');
+    await openFixtureProduct(page);
     await expect(page.getByRole('heading', { name: /Песочный сатиновый комплект/i })).toBeVisible();
 
     const purchaseCard = page.getByTestId('product-purchase-card');
